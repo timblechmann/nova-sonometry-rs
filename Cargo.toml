@@ -1,0 +1,23 @@
+[package]
+name = "nova-sonometry"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+description = "Audio measurement units for amplitude, pitch, phase, and perceptual scales"
+license = "MIT"
+repository = "https://github.com/timblechmann/nova-sonometry-rs"
+# documentation = "https://docs.rs/nova-sonometry"
+readme = "README.md"
+keywords = ["audio", "dsp", "no_std", "simd", "music"]
+categories = ["multimedia::audio", "science", "mathematics"]
+
+[features]
+default = ["std"]
+std = ["wide?/std"]
+libm = ["dep:libm"]
+wide = ["dep:wide"]
+portable-simd = []
+
+[dependencies]
+libm = { version = "0.2", optional = true }
+wide = { version = "1.8", optional = true, default-features = false }
