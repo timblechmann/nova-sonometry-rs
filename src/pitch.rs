@@ -34,27 +34,52 @@ pub struct Frequency<T, U = Hertz>(pub T, PhantomData<U>);
 /// Fractional MIDI note number (`A4 = 69.0`).
 #[repr(transparent)]
 #[derive(Copy, Clone, Debug, Default, PartialEq, PartialOrd)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(transparent))]
 pub struct MidiNote<T>(pub T);
 
 /// Musical interval in semitones (difference between two pitches).
 #[repr(transparent)]
 #[derive(Copy, Clone, Debug, Default, PartialEq, PartialOrd)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(transparent))]
 pub struct Semitones<T>(pub T);
 
 /// Musical interval in cents (`100` cents per semitone, `1200` per octave).
 #[repr(transparent)]
 #[derive(Copy, Clone, Debug, Default, PartialEq, PartialOrd)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(transparent))]
 pub struct Cents<T>(pub T);
 
 /// Pitch interval in octaves (`12` semitones, `log2(ratio)`).
 #[repr(transparent)]
 #[derive(Copy, Clone, Debug, Default, PartialEq, PartialOrd)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(transparent))]
 pub struct Octave<T>(pub T);
 
 /// Frequency ratio (dimensionless multiplier between two frequencies).
 #[repr(transparent)]
 #[derive(Copy, Clone, Debug, Default, PartialEq, PartialOrd)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(transparent))]
 pub struct Ratio<T>(pub T);
+
+#[cfg(feature = "serde")]
+impl<T: serde::Serialize, U> serde::Serialize for Frequency<T, U> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serde::Serialize::serialize(&self.0, serializer)
+    }
+}
+
+#[cfg(feature = "serde")]
+impl<'de, T: serde::Deserialize<'de>, U> serde::Deserialize<'de> for Frequency<T, U> {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        <T as serde::Deserialize<'de>>::deserialize(deserializer)
+            .map(|value| Self(value, PhantomData))
+    }
+}
 
 impl<T: UnitScalar, U: FrequencyUnit> Frequency<T, U> {
     #[inline]
@@ -1177,5 +1202,61 @@ mod tests {
         let st2 = ratios2.to_semitones().get().to_array();
         assert_eq!(st2[0], f64::MIN);
         assert_close_f64(st2[1], 12.0, 1e-12);
+    }
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn serde_round_trips() {
+        let hz = Frequency::hertz(440.0_f64);
+        assert_eq!(serde_json::to_string(&hz).unwrap(), "440.0");
+        assert_eq!(serde_json::from_str::<Frequency<f64>>("440.0").unwrap(), hz);
+
+        let cps = Frequency::<f64, CyclesPerSample>::cycles_per_sample(0.5);
+        assert_eq!(
+            serde_json::from_str::<Frequency<f64, CyclesPerSample>>(
+                &serde_json::to_string(&cps).unwrap()
+            )
+            .unwrap(),
+            cps
+        );
+
+        let rps = Frequency::<f64, RadiansPerSample>::radians_per_sample(1.5);
+        assert_eq!(
+            serde_json::from_str::<Frequency<f64, RadiansPerSample>>(
+                &serde_json::to_string(&rps).unwrap()
+            )
+            .unwrap(),
+            rps
+        );
+
+        let midi = MidiNote::new(69.0_f64);
+        assert_eq!(
+            serde_json::from_str::<MidiNote<f64>>(&serde_json::to_string(&midi).unwrap()).unwrap(),
+            midi
+        );
+
+        let st = Semitones::new(-12.0_f64);
+        assert_eq!(
+            serde_json::from_str::<Semitones<f64>>(&serde_json::to_string(&st).unwrap()).unwrap(),
+            st
+        );
+
+        let cents = Cents::new(50.0_f32);
+        assert_eq!(
+            serde_json::from_str::<Cents<f32>>(&serde_json::to_string(&cents).unwrap()).unwrap(),
+            cents
+        );
+
+        let octave = Octave::new(2.0_f64);
+        assert_eq!(
+            serde_json::from_str::<Octave<f64>>(&serde_json::to_string(&octave).unwrap()).unwrap(),
+            octave
+        );
+
+        let ratio = Ratio::new(1.5_f64);
+        assert_eq!(
+            serde_json::from_str::<Ratio<f64>>(&serde_json::to_string(&ratio).unwrap()).unwrap(),
+            ratio
+        );
     }
 }

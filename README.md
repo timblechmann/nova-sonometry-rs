@@ -10,12 +10,15 @@
 | `libm` | no | Enables `no_std` math via `libm` (enable with `--no-default-features`) |
 | `wide` | no | `UnitScalar` impls for `wide::{f32x4, f32x8, f64x2, f64x4}` |
 | `portable-simd` | no | Nightly-only `UnitScalar` impls for `core::simd::Simd<{f32, f64}, N>` |
+| `serde` | no | `Serialize` / `Deserialize` for all unit and marker types (transparent over the underlying scalar; `wide` SIMD values serialize as arrays) |
 
 One of `std` or `libm` must be enabled.
 
 ## API Reference
 
 All unit types are `#[repr(transparent)]`, derive `Copy, Clone, Debug, Default, PartialEq, PartialOrd`, and expose `new(value)` / `get(self)`.
+
+With the `serde` feature, unit types implement `Serialize` / `Deserialize` transparently over the underlying scalar (e.g. `Frequency<f64>` serializes as a JSON number). Marker-generic types (`Frequency<T, U>`, `Mel<T, S>`, `Phase<T, S>`, `PhaseIncrement<T, S>`) likewise serialize only the scalar; the marker is recovered from the Rust type. Marker types themselves (`Hertz`, `Htk`, `Normalized`, …) serialize as unit structs. `wide` SIMD scalars serialize as arrays of lanes when `wide` and `serde` are both enabled; `core::simd::Simd` does not implement `serde` upstream, so `portable-simd` values are not (de)serializable.
 
 Logarithmic conversions clamp non-positive outputs to `T::min_finite()` (`f32::MIN` / `f64::MIN`) instead of producing `-inf`. Note: scaling a `T::MIN` sentinel further (e.g. `Octave(MIN) -> Semitones`, `Semitones(MIN) -> Cents`, or `Slaney` inverse `Mel(MIN) -> Hz`) can overflow back to `-inf`. Non-logarithmic edge cases follow IEEE float semantics (`Power(-1).to_amplitude()` returns `NaN`, `Bark` has a pole at `-1960 Hz`, and `Slaney`'s linear branch passes negative/infinite values through).
 

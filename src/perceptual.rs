@@ -36,10 +36,12 @@ pub trait MelScale: Copy + Clone + core::fmt::Debug + Default {
 
 /// HTK Mel scale (`2595 * log10(1 + f / 700)`).
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Htk;
 
 /// Slaney (Auditory Toolbox / librosa) Mel scale: linear below 1 kHz, logarithmic above.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Slaney;
 
 impl MelScale for Htk {
@@ -83,12 +85,31 @@ pub struct Mel<T, S = Htk>(pub T, PhantomData<S>);
 /// Critical-band rate on the Bark scale (Traunmüller formula).
 #[repr(transparent)]
 #[derive(Copy, Clone, Debug, Default, PartialEq, PartialOrd)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(transparent))]
 pub struct Bark<T>(pub T);
 
 /// Equivalent Rectangular Bandwidth (ERB) rate (Glasberg & Moore formula).
 #[repr(transparent)]
 #[derive(Copy, Clone, Debug, Default, PartialEq, PartialOrd)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(transparent))]
 pub struct Erb<T>(pub T);
+
+#[cfg(feature = "serde")]
+impl<T: serde::Serialize, S> serde::Serialize for Mel<T, S> {
+    fn serialize<Ser: serde::Serializer>(&self, serializer: Ser) -> Result<Ser::Ok, Ser::Error> {
+        serde::Serialize::serialize(&self.0, serializer)
+    }
+}
+
+#[cfg(feature = "serde")]
+impl<'de, T: serde::Deserialize<'de>, S> serde::Deserialize<'de> for Mel<T, S> {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        <T as serde::Deserialize<'de>>::deserialize(deserializer)
+            .map(|value| Self(value, PhantomData))
+    }
+}
 
 impl<T: UnitScalar, S: MelScale> Mel<T, S> {
     #[inline]
@@ -321,5 +342,35 @@ mod tests {
         let arr = slaney.get().to_array();
         assert_close_f64(arr[0], 0.0, 1e-12);
         assert_close_f64(arr[1], 42.0, 1e-10);
+    }
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn serde_round_trips() {
+        let htk = Mel::<f64>::new(100.0);
+        assert_eq!(serde_json::to_string(&htk).unwrap(), "100.0");
+        assert_eq!(
+            serde_json::from_str::<Mel<f64>>("100.0").unwrap(),
+            Mel::<f64, Htk>::new(100.0)
+        );
+
+        let slaney = Mel::<f64, Slaney>::new(42.0);
+        assert_eq!(
+            serde_json::from_str::<Mel<f64, Slaney>>(&serde_json::to_string(&slaney).unwrap())
+                .unwrap(),
+            slaney
+        );
+
+        let bark = Bark::new(13.5_f64);
+        assert_eq!(
+            serde_json::from_str::<Bark<f64>>(&serde_json::to_string(&bark).unwrap()).unwrap(),
+            bark
+        );
+
+        let erb = Erb::new(21.0_f32);
+        assert_eq!(
+            serde_json::from_str::<Erb<f32>>(&serde_json::to_string(&erb).unwrap()).unwrap(),
+            erb
+        );
     }
 }

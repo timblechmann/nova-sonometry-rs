@@ -32,10 +32,12 @@ pub trait PhaseScale: Copy + Clone + core::fmt::Debug + Default {
 
 /// Normalized phase in turns (`[0, 1)`).
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Normalized;
 
 /// Angular phase in radians (`[0, 2π)`).
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Radians;
 
 impl PhaseScale for Normalized {
@@ -68,6 +70,36 @@ pub struct Phase<T, S = Normalized>(pub T, PhantomData<S>);
 #[repr(transparent)]
 #[derive(Copy, Clone, Debug, Default, PartialEq, PartialOrd)]
 pub struct PhaseIncrement<T, S = Normalized>(pub T, PhantomData<S>);
+
+#[cfg(feature = "serde")]
+impl<T: serde::Serialize, S> serde::Serialize for Phase<T, S> {
+    fn serialize<Ser: serde::Serializer>(&self, serializer: Ser) -> Result<Ser::Ok, Ser::Error> {
+        serde::Serialize::serialize(&self.0, serializer)
+    }
+}
+
+#[cfg(feature = "serde")]
+impl<'de, T: serde::Deserialize<'de>, S> serde::Deserialize<'de> for Phase<T, S> {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        <T as serde::Deserialize<'de>>::deserialize(deserializer)
+            .map(|value| Self(value, PhantomData))
+    }
+}
+
+#[cfg(feature = "serde")]
+impl<T: serde::Serialize, S> serde::Serialize for PhaseIncrement<T, S> {
+    fn serialize<Ser: serde::Serializer>(&self, serializer: Ser) -> Result<Ser::Ok, Ser::Error> {
+        serde::Serialize::serialize(&self.0, serializer)
+    }
+}
+
+#[cfg(feature = "serde")]
+impl<'de, T: serde::Deserialize<'de>, S> serde::Deserialize<'de> for PhaseIncrement<T, S> {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        <T as serde::Deserialize<'de>>::deserialize(deserializer)
+            .map(|value| Self(value, PhantomData))
+    }
+}
 
 impl<T: UnitScalar, S: PhaseScale> Phase<T, S> {
     #[inline]
@@ -487,5 +519,36 @@ mod tests {
         let arr = p.get().to_array();
         assert_close_f64(arr[0], 0.1, 1e-12);
         assert_close_f64(arr[1], TAU - 0.3, 1e-12);
+    }
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn serde_round_trips() {
+        let phase = Phase::<f64>::new(0.25);
+        assert_eq!(serde_json::to_string(&phase).unwrap(), "0.25");
+        assert_eq!(
+            serde_json::from_str::<Phase<f64>>("0.25").unwrap(),
+            Phase::<f64, Normalized>::new(0.25)
+        );
+
+        let phase_rad = Phase::<f64, Radians>::new(1.5);
+        assert_eq!(
+            serde_json::from_str::<Phase<f64, Radians>>(
+                &serde_json::to_string(&phase_rad).unwrap()
+            )
+            .unwrap(),
+            phase_rad
+        );
+
+        let inc = PhaseIncrement::<f64, Radians>::new(0.5);
+        assert_eq!(
+            serde_json::from_str::<PhaseIncrement<f64, Radians>>(
+                &serde_json::to_string(&inc).unwrap()
+            )
+            .unwrap(),
+            inc
+        );
+
+        assert!(serde_json::from_str::<Phase<f64>>("\"turn\"").is_err());
     }
 }

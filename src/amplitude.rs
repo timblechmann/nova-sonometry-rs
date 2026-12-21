@@ -19,16 +19,22 @@ const INV_POWER_DB_SCALE: f64 = 1.0 / 10.0;
 /// Linear amplitude gain.
 #[repr(transparent)]
 #[derive(Copy, Clone, Debug, Default, PartialEq, PartialOrd)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(transparent))]
 pub struct Amplitude<T>(pub T);
 
 /// Linear power / energy ratio.
 #[repr(transparent)]
 #[derive(Copy, Clone, Debug, Default, PartialEq, PartialOrd)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(transparent))]
 pub struct Power<T>(pub T);
 
 /// Decibel level (`20 * log10(amp)` for amplitude, `10 * log10(power)` for power).
 #[repr(transparent)]
 #[derive(Copy, Clone, Debug, Default, PartialEq, PartialOrd)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(transparent))]
 pub struct Decibel<T>(pub T);
 
 impl<T: UnitScalar> Amplitude<T> {
@@ -603,5 +609,39 @@ mod tests {
         let back2 = a2.to_decibel().to_amplitude().get().to_array();
         assert_close_f64(back2[0], 0.1, 1e-12);
         assert_close_f64(back2[1], 10.0, 1e-12);
+    }
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn serde_round_trips() {
+        let amp = Amplitude::new(0.5_f64);
+        assert_eq!(serde_json::to_string(&amp).unwrap(), "0.5");
+        assert_eq!(serde_json::from_str::<Amplitude<f64>>("0.5").unwrap(), amp);
+
+        let db = Decibel::new(-6.5_f32);
+        assert_eq!(
+            serde_json::from_str::<Decibel<f32>>(&serde_json::to_string(&db).unwrap()).unwrap(),
+            db
+        );
+
+        let power = Power::new(0.25_f64);
+        assert_eq!(
+            serde_json::from_str::<Power<f64>>(&serde_json::to_string(&power).unwrap()).unwrap(),
+            power
+        );
+
+        assert!(serde_json::from_str::<Amplitude<f64>>("\"loud\"").is_err());
+    }
+
+    #[cfg(all(feature = "serde", feature = "wide"))]
+    #[test]
+    fn serde_wide_round_trip() {
+        let amp = Amplitude::new(wide::f32x4::from([0.0, 0.5, 1.0, 2.0]));
+        let json = serde_json::to_string(&amp).unwrap();
+        assert_eq!(json, "[0.0,0.5,1.0,2.0]");
+        assert_eq!(
+            serde_json::from_str::<Amplitude<wide::f32x4>>(&json).unwrap(),
+            amp
+        );
     }
 }

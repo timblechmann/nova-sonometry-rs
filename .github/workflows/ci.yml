@@ -8,32 +8,66 @@ on:
 env:
   CARGO_TERM_COLOR: always
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  stable:
+  fmt:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
+          components: rustfmt
       - run: cargo fmt --check
-      - run: |
-          for f in std libm std,libm std,wide libm,wide std,libm,wide; do
-            cargo clippy --no-default-features --features "$f" --all-targets --tests -- -D warnings
-            cargo test --no-default-features --features "$f"
-          done
 
-  nightly:
+  test:
+    name: ${{ matrix.toolchain }} · std:${{ matrix.std }} libm:${{ matrix.libm }} wide:${{ matrix.wide }} portable:${{ matrix.portable }} serde:${{ matrix.serde }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        toolchain: [stable, nightly]
+        std: [true, false]
+        libm: [true, false]
+        wide: [true, false]
+        portable: [true, false]
+        serde: [true, false]
+        # portable-simd requires nightly; nightly without it duplicates stable.
+        # Exactly one of std/libm: both selects std paths and leaves libm unused.
+        exclude:
+          - { toolchain: stable, portable: true }
+          - { toolchain: nightly, portable: false }
+          - { std: false, libm: false }
+          - { std: true, libm: true }
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@nightly
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
         with:
+          toolchain: ${{ matrix.toolchain }}
           components: clippy
       - uses: Swatinem/rust-cache@v2
-      - run: |
-          for f in std,portable-simd libm,portable-simd std,libm,portable-simd std,wide,portable-simd libm,wide,portable-simd std,libm,wide,portable-simd; do
-            cargo clippy --no-default-features --features "$f" --all-targets --tests -- -D warnings
-            cargo test --no-default-features --features "$f"
-          done
+        with:
+          key: ${{ matrix.toolchain }}-${{ matrix.std }}-${{ matrix.libm }}-${{ matrix.wide }}-${{ matrix.portable }}-${{ matrix.serde }}
+      - name: Compose features
+        env:
+          STD: ${{ matrix.std }}
+          LIBM: ${{ matrix.libm }}
+          WIDE: ${{ matrix.wide }}
+          PORTABLE: ${{ matrix.portable }}
+          SERDE: ${{ matrix.serde }}
+        run: |
+          features=()
+          if [ "$STD" = "true" ]; then features+=(std); fi
+          if [ "$LIBM" = "true" ]; then features+=(libm); fi
+          if [ "$WIDE" = "true" ]; then features+=(wide); fi
+          if [ "$PORTABLE" = "true" ]; then features+=(portable-simd); fi
+          if [ "$SERDE" = "true" ]; then features+=(serde); fi
+          joined=$(IFS=,; echo "${features[*]}")
+          echo "FEATURES=$joined" >> "$GITHUB_ENV"
+      - name: Clippy
+        run: cargo clippy --no-default-features --features "$FEATURES" --all-targets --tests -- -D warnings
+      - name: Test
+        run: cargo test --no-default-features --features "$FEATURES"

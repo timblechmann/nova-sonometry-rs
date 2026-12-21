@@ -13,11 +13,16 @@ categories = ["multimedia::audio", "science", "mathematics"]
 
 [features]
 default = ["std"]
-std = ["wide?/std"]
+std = ["wide?/std", "serde?/std"]
 libm = ["dep:libm"]
 wide = ["dep:wide"]
 portable-simd = []
+serde = ["dep:serde", "wide?/serde"]
 
 [dependencies]
 libm = { version = "0.2", optional = true }
+serde = { version = "1.0", optional = true, default-features = false, features = ["derive"] }
 wide = { version = "1.8", optional = true, default-features = false }
+
+[dev-dependencies]
+serde_json = "1.0"
