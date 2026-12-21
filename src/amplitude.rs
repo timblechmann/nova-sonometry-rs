@@ -1,4 +1,11 @@
 //! Linear amplitude and decibel (amplitude ratio) units.
+//!
+//! `Amplitude` and `Power` are dimensionless gains, closed under multiplication and division.
+//!
+//! ```compile_fail
+//! use nova_sonometry::{Amplitude, Power};
+//! let _ = Amplitude::new(2.0_f64) * Power::new(4.0_f64);
+//! ```
 
 use core::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Sub, SubAssign};
 
@@ -189,6 +196,38 @@ impl<T: UnitScalar> From<Power<T>> for Amplitude<T> {
     }
 }
 
+impl<T: UnitScalar> Mul<T> for Power<T> {
+    type Output = Self;
+
+    #[inline]
+    fn mul(self, rhs: T) -> Self::Output {
+        Self(self.0 * rhs)
+    }
+}
+
+impl<T: UnitScalar> MulAssign<T> for Power<T> {
+    #[inline]
+    fn mul_assign(&mut self, rhs: T) {
+        self.0 = self.0 * rhs;
+    }
+}
+
+impl<T: UnitScalar> Div<T> for Power<T> {
+    type Output = Self;
+
+    #[inline]
+    fn div(self, rhs: T) -> Self::Output {
+        Self(self.0 / rhs)
+    }
+}
+
+impl<T: UnitScalar> DivAssign<T> for Power<T> {
+    #[inline]
+    fn div_assign(&mut self, rhs: T) {
+        self.0 = self.0 / rhs;
+    }
+}
+
 impl<T: UnitScalar> Mul for Power<T> {
     type Output = Self;
 
@@ -218,6 +257,38 @@ impl<T: UnitScalar> DivAssign for Power<T> {
     #[inline]
     fn div_assign(&mut self, rhs: Self) {
         self.0 = self.0 / rhs.0;
+    }
+}
+
+impl<T: UnitScalar> Mul<T> for Amplitude<T> {
+    type Output = Self;
+
+    #[inline]
+    fn mul(self, rhs: T) -> Self::Output {
+        Self(self.0 * rhs)
+    }
+}
+
+impl<T: UnitScalar> MulAssign<T> for Amplitude<T> {
+    #[inline]
+    fn mul_assign(&mut self, rhs: T) {
+        self.0 = self.0 * rhs;
+    }
+}
+
+impl<T: UnitScalar> Div<T> for Amplitude<T> {
+    type Output = Self;
+
+    #[inline]
+    fn div(self, rhs: T) -> Self::Output {
+        Self(self.0 / rhs)
+    }
+}
+
+impl<T: UnitScalar> DivAssign<T> for Amplitude<T> {
+    #[inline]
+    fn div_assign(&mut self, rhs: T) {
+        self.0 = self.0 / rhs;
     }
 }
 
@@ -291,6 +362,38 @@ impl<T: UnitScalar> Neg for Decibel<T> {
     #[inline]
     fn neg(self) -> Self::Output {
         Self(-self.0)
+    }
+}
+
+impl<T: UnitScalar> Mul<T> for Decibel<T> {
+    type Output = Self;
+
+    #[inline]
+    fn mul(self, rhs: T) -> Self::Output {
+        Self(self.0 * rhs)
+    }
+}
+
+impl<T: UnitScalar> MulAssign<T> for Decibel<T> {
+    #[inline]
+    fn mul_assign(&mut self, rhs: T) {
+        self.0 = self.0 * rhs;
+    }
+}
+
+impl<T: UnitScalar> Div<T> for Decibel<T> {
+    type Output = Self;
+
+    #[inline]
+    fn div(self, rhs: T) -> Self::Output {
+        Self(self.0 / rhs)
+    }
+}
+
+impl<T: UnitScalar> DivAssign<T> for Decibel<T> {
+    #[inline]
+    fn div_assign(&mut self, rhs: T) {
+        self.0 = self.0 / rhs;
     }
 }
 
@@ -402,6 +505,20 @@ mod tests {
             1e-12,
         );
         assert_close_f64((-Decibel::new(6.0_f64)).get(), -6.0, 1e-12);
+
+        assert_close_f64((Amplitude::new(2.0_f64) * 3.0).get(), 6.0, 1e-12);
+        assert_close_f64((Amplitude::new(6.0_f64) / 3.0).get(), 2.0, 1e-12);
+        let mut amp_scaled = Amplitude::new(2.0_f64);
+        amp_scaled *= 3.0;
+        amp_scaled /= 2.0;
+        assert_close_f64(amp_scaled.get(), 3.0, 1e-12);
+
+        assert_close_f64((Decibel::new(-6.0_f64) * 2.0).get(), -12.0, 1e-12);
+        assert_close_f64((Decibel::new(-12.0_f64) / 2.0).get(), -6.0, 1e-12);
+        let mut db_scaled = Decibel::new(-6.0_f64);
+        db_scaled *= 2.0;
+        db_scaled /= 4.0;
+        assert_close_f64(db_scaled.get(), -3.0, 1e-12);
     }
 
     #[test]
@@ -424,6 +541,13 @@ mod tests {
         p *= Power::new(3.0);
         p /= Power::new(1.5);
         assert_close_f64(p.get(), 4.0, 1e-12);
+
+        assert_close_f64((Power::new(2.0_f64) * 3.0).get(), 6.0, 1e-12);
+        assert_close_f64((Power::new(6.0_f64) / 3.0).get(), 2.0, 1e-12);
+        let mut p_scaled = Power::new(2.0_f64);
+        p_scaled *= 3.0;
+        p_scaled /= 2.0;
+        assert_close_f64(p_scaled.get(), 3.0, 1e-12);
     }
 
     #[cfg(feature = "wide")]

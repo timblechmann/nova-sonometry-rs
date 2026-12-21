@@ -22,11 +22,11 @@ Logarithmic conversions clamp non-positive outputs to `T::min_finite()` (`f32::M
 ### Level (`amplitude`)
 
 - `Amplitude<T>`: `unity()`, `zero()`, `to_decibel()` (`20 * log10`), `from_decibel(db)`, `to_power()`, `from_power(p)`
-  - Ops: `*`, `/`, `*=`, `/=`
+  - Ops: `*`, `/`, `*=`, `/=` (self and scalar `T`; dimensionless gain, closed under multiplication/division)
 - `Power<T>`: `unity()`, `zero()`, `to_decibel()` (`10 * log10`), `from_decibel(db)`, `to_amplitude()`, `from_amplitude(a)`
-  - Ops: `*`, `/`, `*=`, `/=`
+  - Ops: `*`, `/`, `*=`, `/=` (self and scalar `T`)
 - `Decibel<T>`: `zero()`, `to_amplitude()`, `from_amplitude(a)`, `to_power()`, `from_power(p)`
-  - Ops: `+`, `-`, `+=`, `-=`, unary `-`
+  - Ops: `+`, `-`, `+=`, `-=`, unary `-`, `* T`, `/ T` (+ assign)
 - `From` impls: `Amplitude ↔ Decibel`, `Power ↔ Decibel`, `Amplitude ↔ Power`
 
 ### Pitch, Frequency & Intervals (`pitch`, `pitch::units`)
@@ -40,7 +40,7 @@ Unit markers (`pitch::units`, implementing `FrequencyUnit`): `Hertz` (cycles/sec
   - `Frequency<T, Hertz>`: `to_midi()`, `to_cycles_per_sample(sr)`, `to_radians_per_sample(sr)` (`sr: Frequency<T, Hertz>`)
   - `Frequency<T, CyclesPerSample>`: `from_hertz(freq, sr)`, `to_hertz(sr)`, `to_radians_per_sample()`
   - `Frequency<T, RadiansPerSample>`: `from_hertz(freq, sr)`, `to_hertz(sr)`, `to_cycles_per_sample()`
-  - Ops: `Freq ± Freq -> Freq`, `Freq / Freq -> Ratio`, `Freq * Ratio -> Freq`, `Freq / Ratio -> Freq`, `Freq - MidiNote -> Semitones` (Hz), `Freq ± {Semitones, Cents, Octave} -> Freq` (+ assign)
+  - Ops: `Freq ± Freq -> Freq`, `Freq / Freq -> Ratio`, `Freq * Ratio -> Freq`, `Freq / Ratio -> Freq`, `Freq * T -> Freq`, `Freq / T -> Freq` (+ assign), `Freq - MidiNote -> Semitones` (Hz), `Freq ± {Semitones, Cents, Octave} -> Freq` (+ assign)
 - `MidiNote<T>` (fractional MIDI): `to_frequency()`
   - Ops: `MidiNote - {MidiNote, Freq} -> Semitones`, `MidiNote ± {Semitones, Cents, Octave, Ratio} -> MidiNote` (+ assign)
 - `Semitones<T>`: `to_ratio()`, `from_ratio(ratio)`
@@ -50,7 +50,7 @@ Unit markers (`pitch::units`, implementing `FrequencyUnit`): `Hertz` (cycles/sec
 - `Octave<T>` (`12` semitones): `to_semitones()`, `from_semitones(st)`, `to_ratio()`, `from_ratio(ratio)`
   - Ops: `±` (and mixed with `Semitones`/`Cents`), unary `-`, `* T`, `/ T` (+ assign)
 - `Ratio<T>`: `unity()`, `to_semitones()`, `from_semitones(st)`
-  - Ops: `*`, `/`, `*=`, `/=`
+  - Ops: `*`, `/`, `*=`, `/=` (self and scalar `T`)
 
 `From` impls: `MidiNote ↔ Frequency<T, Hertz>`, `Frequency<T, CyclesPerSample> ↔ Frequency<T, RadiansPerSample>`, `Semitones ↔ Ratio`, `Semitones ↔ Cents`, `Ratio ↔ Cents`, `Semitones ↔ Octave`, `Ratio ↔ Octave`, `Cents ↔ Octave`.
 
@@ -65,8 +65,8 @@ Unit markers (`pitch::units`, implementing `FrequencyUnit`): `Hertz` (cycles/sec
 
 Generic over `PhaseScale` markers `Normalized` (default, `[0, 1)`) and `Radians` (`[0, 2π)`).
 
-- `Phase<T, S = Normalized>`: `zero()`, `wrapped()`, `advance(&mut self, inc)`, `advance_unwrapped(&mut self, inc)`, `to_radians()` / `to_normalized()`
-  - Ops: `Phase ± PhaseIncrement -> Phase` (+ assign, unwrapped), `Phase - Phase -> PhaseIncrement` (raw difference, unwrapped)
+- `Phase<T, S = Normalized>`: `zero()`, `to_radians()` / `to_normalized()` (`new` stores raw value; ops wrap results)
+  - Ops: `Phase ± PhaseIncrement -> Phase` (+ assign, wrapped into `[0, FULL_TURN)`), `Phase - Phase -> PhaseIncrement` (wrapped difference)
 - `PhaseIncrement<T, S = Normalized>`:
   - Fast-path (no division): `from_frequency_inv_sr(freq, inv_sr)`, `from_cycles_per_sample(freq)`, `from_radians_per_sample(omega)`
   - Setup helper: `from_frequency(freq, sr)` (`sr: Frequency<T, Hertz>`)
@@ -91,7 +91,7 @@ let mel: Mel<f64, Slaney> = Mel::from_frequency(octave_up);
 
 let mut phase = Phase::<f64, Radians>::zero();
 let inc = PhaseIncrement::from_frequency_inv_sr(octave_up, 1.0 / 48_000.0);
-phase.advance(inc);
+phase += inc;
 ```
 
 Run the full walkthrough example with:

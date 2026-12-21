@@ -6,7 +6,6 @@ use nova_sonometry::{
 };
 
 fn main() {
-    // Level & decibels
     let amp = Amplitude::new(0.5_f32);
     let db: Decibel<f32> = amp.to_decibel();
     let power: Power<f32> = amp.to_power();
@@ -20,7 +19,6 @@ fn main() {
         silence_db.get()
     );
 
-    // Pitch, frequency & mixed intervals
     let sr = Frequency::hertz(48_000.0_f64);
     let a4 = MidiNote::new(69.0);
     let a5 = Frequency::hertz(880.0);
@@ -41,7 +39,6 @@ fn main() {
         rad.get()
     );
 
-    // Perceptual scales
     let mel_htk: Mel<f64> = Mel::from_frequency(a5);
     let mel_slaney: Mel<f64, Slaney> = Mel::from_frequency(a5);
     let bark = Bark::from_frequency(a5);
@@ -54,11 +51,10 @@ fn main() {
         erb.get()
     );
 
-    // Phase accumulator (division-free fast path)
     let mut phase = Phase::<f64, Radians>::zero();
     let inc = PhaseIncrement::from_frequency_inv_sr(Frequency::hertz(12_000.0), 1.0 / sr.get());
     for step in 0..4 {
-        phase.advance(inc);
+        phase += inc;
         println!("phase[{step}] = {:.4} rad", phase.get());
     }
 }

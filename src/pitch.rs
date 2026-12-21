@@ -1,4 +1,10 @@
 //! Pitch, frequency, and interval units with equal-temperament conversions (`A4 = 69.0 = 440.0 Hz`).
+//!
+//! ```compile_fail
+//! use nova_sonometry::Frequency;
+//! let f = Frequency::hertz(440.0_f64);
+//! let _ = f * f;
+//! ```
 
 pub mod units;
 
@@ -423,6 +429,38 @@ impl<T: UnitScalar, U: FrequencyUnit> Div for Frequency<T, U> {
     }
 }
 
+impl<T: UnitScalar, U: FrequencyUnit> Mul<T> for Frequency<T, U> {
+    type Output = Self;
+
+    #[inline]
+    fn mul(self, rhs: T) -> Self::Output {
+        Self::new(self.0 * rhs)
+    }
+}
+
+impl<T: UnitScalar, U: FrequencyUnit> MulAssign<T> for Frequency<T, U> {
+    #[inline]
+    fn mul_assign(&mut self, rhs: T) {
+        self.0 = self.0 * rhs;
+    }
+}
+
+impl<T: UnitScalar, U: FrequencyUnit> Div<T> for Frequency<T, U> {
+    type Output = Self;
+
+    #[inline]
+    fn div(self, rhs: T) -> Self::Output {
+        Self::new(self.0 / rhs)
+    }
+}
+
+impl<T: UnitScalar, U: FrequencyUnit> DivAssign<T> for Frequency<T, U> {
+    #[inline]
+    fn div_assign(&mut self, rhs: T) {
+        self.0 = self.0 / rhs;
+    }
+}
+
 impl<T: UnitScalar, U: FrequencyUnit> Mul<Ratio<T>> for Frequency<T, U> {
     type Output = Self;
 
@@ -455,7 +493,6 @@ impl<T: UnitScalar, U: FrequencyUnit> DivAssign<Ratio<T>> for Frequency<T, U> {
     }
 }
 
-// Mixed pitch differences always return Semitones.
 impl<T: UnitScalar> Sub for MidiNote<T> {
     type Output = Semitones<T>;
 
@@ -483,7 +520,6 @@ impl<T: UnitScalar> Sub<MidiNote<T>> for Frequency<T, Hertz> {
     }
 }
 
-// Transposing MidiNote by any pitch interval.
 macro_rules! impl_midi_transpose {
     ($interval:ident, $to_st:expr) => {
         impl<T: UnitScalar> Add<$interval<T>> for MidiNote<T> {
@@ -525,14 +561,15 @@ impl_midi_transpose!(Cents, |x: Cents<T>| x.to_semitones());
 impl_midi_transpose!(Octave, |x: Octave<T>| x.to_semitones());
 impl_midi_transpose!(Ratio, |x: Ratio<T>| x.to_semitones());
 
-// Transposing Frequency by pitch intervals.
 macro_rules! impl_freq_transpose {
     ($interval:ident) => {
         impl<T: UnitScalar, U: FrequencyUnit> Add<$interval<T>> for Frequency<T, U> {
             type Output = Self;
 
-            // Transposing a frequency up by a pitch interval multiplies by its ratio.
-            #[allow(clippy::suspicious_arithmetic_impl)]
+            #[allow(
+                clippy::suspicious_arithmetic_impl,
+                reason = "frequency transpose multiplies by interval ratio"
+            )]
             #[inline]
             fn add(self, rhs: $interval<T>) -> Self::Output {
                 self * rhs.to_ratio()
@@ -540,8 +577,10 @@ macro_rules! impl_freq_transpose {
         }
 
         impl<T: UnitScalar, U: FrequencyUnit> AddAssign<$interval<T>> for Frequency<T, U> {
-            // Transposing a frequency up by a pitch interval multiplies by its ratio.
-            #[allow(clippy::suspicious_op_assign_impl)]
+            #[allow(
+                clippy::suspicious_op_assign_impl,
+                reason = "frequency transpose multiplies by interval ratio"
+            )]
             #[inline]
             fn add_assign(&mut self, rhs: $interval<T>) {
                 *self *= rhs.to_ratio();
@@ -551,8 +590,10 @@ macro_rules! impl_freq_transpose {
         impl<T: UnitScalar, U: FrequencyUnit> Sub<$interval<T>> for Frequency<T, U> {
             type Output = Self;
 
-            // Transposing a frequency down by a pitch interval divides by its ratio.
-            #[allow(clippy::suspicious_arithmetic_impl)]
+            #[allow(
+                clippy::suspicious_arithmetic_impl,
+                reason = "frequency transpose divides by interval ratio"
+            )]
             #[inline]
             fn sub(self, rhs: $interval<T>) -> Self::Output {
                 self / rhs.to_ratio()
@@ -560,8 +601,10 @@ macro_rules! impl_freq_transpose {
         }
 
         impl<T: UnitScalar, U: FrequencyUnit> SubAssign<$interval<T>> for Frequency<T, U> {
-            // Transposing a frequency down by a pitch interval divides by its ratio.
-            #[allow(clippy::suspicious_op_assign_impl)]
+            #[allow(
+                clippy::suspicious_op_assign_impl,
+                reason = "frequency transpose divides by interval ratio"
+            )]
             #[inline]
             fn sub_assign(&mut self, rhs: $interval<T>) {
                 *self /= rhs.to_ratio();
@@ -697,6 +740,38 @@ impl_mixed_interval_ops!(Cents, Semitones);
 impl_mixed_interval_ops!(Cents, Octave);
 impl_mixed_interval_ops!(Octave, Semitones);
 impl_mixed_interval_ops!(Octave, Cents);
+
+impl<T: UnitScalar> Mul<T> for Ratio<T> {
+    type Output = Self;
+
+    #[inline]
+    fn mul(self, rhs: T) -> Self::Output {
+        Self(self.0 * rhs)
+    }
+}
+
+impl<T: UnitScalar> MulAssign<T> for Ratio<T> {
+    #[inline]
+    fn mul_assign(&mut self, rhs: T) {
+        self.0 = self.0 * rhs;
+    }
+}
+
+impl<T: UnitScalar> Div<T> for Ratio<T> {
+    type Output = Self;
+
+    #[inline]
+    fn div(self, rhs: T) -> Self::Output {
+        Self(self.0 / rhs)
+    }
+}
+
+impl<T: UnitScalar> DivAssign<T> for Ratio<T> {
+    #[inline]
+    fn div_assign(&mut self, rhs: T) {
+        self.0 = self.0 / rhs;
+    }
+}
 
 impl<T: UnitScalar> Mul for Ratio<T> {
     type Output = Self;
@@ -955,11 +1030,28 @@ mod tests {
             1e-12,
         );
 
+        assert_close_f64((Frequency::hertz(440.0_f64) * 2.0).get(), 880.0, 1e-12);
+        assert_close_f64((Frequency::hertz(880.0_f64) / 2.0).get(), 440.0, 1e-12);
+        assert_close_f64(
+            (Frequency::cycles_per_sample(0.25_f64) * 2.0).get(),
+            0.5,
+            1e-12,
+        );
+        let mut freq_scaled = Frequency::radians_per_sample(1.5_f64);
+        freq_scaled *= 2.0;
+        freq_scaled /= 3.0;
+        assert_close_f64(freq_scaled.get(), 1.0, 1e-12);
+
         let mut ratio = Ratio::unity();
         ratio *= Ratio::new(2.0);
         assert_close_f64(ratio.get(), 2.0, 1e-12);
         ratio /= Ratio::new(4.0);
         assert_close_f64(ratio.get(), 0.5, 1e-12);
+        assert_close_f64((Ratio::new(1.5_f64) * 2.0).get(), 3.0, 1e-12);
+        assert_close_f64((Ratio::new(3.0_f64) / 2.0).get(), 1.5, 1e-12);
+        ratio *= 2.0;
+        ratio /= 4.0;
+        assert_close_f64(ratio.get(), 0.25, 1e-12);
 
         let mut note = MidiNote::new(60.0_f64);
         note += Semitones::new(12.0);

@@ -1,4 +1,16 @@
 //! Phase and phase-increment types generic over scale (`Normalized` `[0, 1)` or `Radians` `[0, 2π)`).
+//!
+//! ```compile_fail
+//! use nova_sonometry::Phase;
+//! let p = Phase::<f64>::zero();
+//! let _ = p * 2.0;
+//! ```
+//!
+//! ```compile_fail
+//! use nova_sonometry::Phase;
+//! let p = Phase::<f64>::zero();
+//! let _ = p + p;
+//! ```
 
 use core::f64::consts::TAU;
 use core::marker::PhantomData;
@@ -46,6 +58,8 @@ impl PhaseScale for Radians {
 }
 
 /// Oscillator/phasor phase generic over scale `S` (defaults to [`Normalized`]).
+///
+/// `new` stores the value as-is; arithmetic wraps results into `[0, FULL_TURN)`.
 #[repr(transparent)]
 #[derive(Copy, Clone, Debug, Default, PartialEq, PartialOrd)]
 pub struct Phase<T, S = Normalized>(pub T, PhantomData<S>);
@@ -69,24 +83,6 @@ impl<T: UnitScalar, S: PhaseScale> Phase<T, S> {
     #[inline]
     pub fn zero() -> Self {
         Self(T::from_f64(0.0), PhantomData)
-    }
-
-    /// Returns phase wrapped into `[0, FULL_TURN)` without division.
-    #[inline]
-    pub fn wrapped(self) -> Self {
-        Self(S::wrap(self.0), PhantomData)
-    }
-
-    /// Advances phase by `inc` and wraps into `[0, FULL_TURN)`.
-    #[inline]
-    pub fn advance(&mut self, inc: PhaseIncrement<T, S>) {
-        self.0 = S::wrap(self.0 + inc.0);
-    }
-
-    /// Advances phase by `inc` without wrapping.
-    #[inline]
-    pub fn advance_unwrapped(&mut self, inc: PhaseIncrement<T, S>) {
-        self.0 = self.0 + inc.0;
     }
 }
 
@@ -226,22 +222,19 @@ impl<T: UnitScalar> From<Frequency<T, RadiansPerSample>> for PhaseIncrement<T, N
     }
 }
 
-/// Adding a [`PhaseIncrement`] to a [`Phase`] does not wrap automatically; use
-/// [`Phase::advance`] for wrapped oscillator updates. Subtracting two phases
-/// returns their raw difference without wrapping.
 impl<T: UnitScalar, S: PhaseScale> Add<PhaseIncrement<T, S>> for Phase<T, S> {
     type Output = Self;
 
     #[inline]
     fn add(self, rhs: PhaseIncrement<T, S>) -> Self::Output {
-        Self(self.0 + rhs.0, PhantomData)
+        Self(S::wrap(self.0 + rhs.0), PhantomData)
     }
 }
 
 impl<T: UnitScalar, S: PhaseScale> AddAssign<PhaseIncrement<T, S>> for Phase<T, S> {
     #[inline]
     fn add_assign(&mut self, rhs: PhaseIncrement<T, S>) {
-        self.0 = self.0 + rhs.0;
+        self.0 = S::wrap(self.0 + rhs.0);
     }
 }
 
@@ -250,14 +243,14 @@ impl<T: UnitScalar, S: PhaseScale> Sub<PhaseIncrement<T, S>> for Phase<T, S> {
 
     #[inline]
     fn sub(self, rhs: PhaseIncrement<T, S>) -> Self::Output {
-        Self(self.0 - rhs.0, PhantomData)
+        Self(S::wrap(self.0 - rhs.0), PhantomData)
     }
 }
 
 impl<T: UnitScalar, S: PhaseScale> SubAssign<PhaseIncrement<T, S>> for Phase<T, S> {
     #[inline]
     fn sub_assign(&mut self, rhs: PhaseIncrement<T, S>) {
-        self.0 = self.0 - rhs.0;
+        self.0 = S::wrap(self.0 - rhs.0);
     }
 }
 
@@ -266,7 +259,7 @@ impl<T: UnitScalar, S: PhaseScale> Sub for Phase<T, S> {
 
     #[inline]
     fn sub(self, rhs: Self) -> Self::Output {
-        PhaseIncrement(self.0 - rhs.0, PhantomData)
+        PhaseIncrement(S::wrap(self.0 - rhs.0), PhantomData)
     }
 }
 
@@ -377,24 +370,26 @@ mod tests {
 
     #[test]
     fn wrap_normalized_and_radians() {
-        assert_close_f64(Phase::<f64>::new(1.25).wrapped().get(), 0.25, 1e-12);
-        assert_close_f64(Phase::<f64>::new(-0.25).wrapped().get(), 0.75, 1e-12);
-        assert_close_f64(Phase::<f64>::new(3.0).wrapped().get(), 0.0, 1e-12);
+        let zero = PhaseIncrement::<f64>::zero();
+        assert_close_f64((Phase::<f64>::new(1.25) + zero).get(), 0.25, 1e-12);
+        assert_close_f64((Phase::<f64>::new(-0.25) + zero).get(), 0.75, 1e-12);
+        assert_close_f64((Phase::<f64>::new(3.0) + zero).get(), 0.0, 1e-12);
 
+        let zero_rad = PhaseIncrement::<f64, Radians>::zero();
         assert_close_f64(
-            Phase::<f64, Radians>::new(TAU + PI).wrapped().get(),
+            (Phase::<f64, Radians>::new(TAU + PI) + zero_rad).get(),
             PI,
             1e-12,
         );
         assert_close_f64(
-            Phase::<f64, Radians>::new(-PI * 0.5).wrapped().get(),
+            (Phase::<f64, Radians>::new(-PI * 0.5) + zero_rad).get(),
             TAU - PI * 0.5,
             1e-12,
         );
     }
 
     #[test]
-    fn advance_and_fast_increment() {
+    fn wrapping_add_and_fast_increment() {
         let inv_sr = 1.0_f64 / 48_000.0;
         let inc: PhaseIncrement<f64> =
             PhaseIncrement::from_frequency_inv_sr(Frequency::new(12_000.0), inv_sr);
@@ -402,13 +397,16 @@ mod tests {
 
         let mut p = Phase::zero();
         for expected in [0.25, 0.5, 0.75, 0.0, 0.25] {
-            p.advance(inc);
+            p += inc;
             assert_close_f64(p.get(), expected, 1e-12);
         }
 
-        let mut pu: Phase<f64> = Phase::new(0.8);
-        pu.advance_unwrapped(inc);
-        assert_close_f64(pu.get(), 1.05, 1e-12);
+        let pu: Phase<f64> = Phase::new(0.8);
+        assert_close_f64((pu + inc).get(), 0.05, 1e-12);
+        assert_close_f64((pu - inc).get(), 0.55, 1e-12);
+        let mut p_sub: Phase<f64> = Phase::new(0.1);
+        p_sub -= inc;
+        assert_close_f64(p_sub.get(), 0.85, 1e-12);
 
         let inc_rad: PhaseIncrement<f64, Radians> =
             PhaseIncrement::from_frequency(Frequency::hertz(12_000.0), Frequency::hertz(48_000.0));
@@ -444,6 +442,16 @@ mod tests {
         let a: Phase<f64> = Phase::new(0.7);
         let b: Phase<f64> = Phase::new(0.2);
         assert_close_f64((a - b).get(), 0.5, 1e-12);
+        assert_close_f64(
+            (Phase::<f64>::new(0.1) - Phase::<f64>::new(0.9)).get(),
+            0.2,
+            1e-12,
+        );
+        assert_close_f64(
+            (Phase::<f64>::new(0.4) - Phase::<f64>::new(0.7)).get(),
+            0.7,
+            1e-12,
+        );
         assert_close_f64((b + inc_n).get(), 0.45, 1e-12);
         assert_close_f64((a - inc_n).get(), 0.45, 1e-12);
 
@@ -461,7 +469,7 @@ mod tests {
             Frequency::new(f32x4::splat(12_000.0)),
             f32x4::splat(1.0 / 48_000.0),
         );
-        p.advance(inc);
+        p += inc;
         let arr = p.get().to_array();
         assert_close_f32(arr[0], 0.15, 1e-5);
         assert_close_f32(arr[1], 0.15, 1e-5);
@@ -475,7 +483,7 @@ mod tests {
         use core::simd::f64x2;
 
         let mut p = Phase::<f64x2, Radians>::new(f64x2::from_array([TAU - 0.1, -0.5]));
-        p.advance(PhaseIncrement::new(f64x2::splat(0.2)));
+        p += PhaseIncrement::new(f64x2::splat(0.2));
         let arr = p.get().to_array();
         assert_close_f64(arr[0], 0.1, 1e-12);
         assert_close_f64(arr[1], TAU - 0.3, 1e-12);

@@ -16,7 +16,7 @@
 //!
 //! let mut phase = Phase::<f64, Radians>::zero();
 //! let inc = PhaseIncrement::from_frequency_inv_sr(octave_up, 1.0 / 48_000.0);
-//! phase.advance(inc);
+//! phase += inc;
 //! ```
 
 #![no_std]
