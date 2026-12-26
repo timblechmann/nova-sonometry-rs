@@ -2,7 +2,7 @@ use nova_sonometry::perceptual::Slaney;
 use nova_sonometry::phase::Radians;
 use nova_sonometry::{
     Amplitude, Bark, Cents, Decibel, Erb, Frequency, Mel, MidiNote, Octave, Phase, PhaseIncrement,
-    Power, Semitones,
+    Power, SampleRate, Semitones,
 };
 
 fn main() {
@@ -19,7 +19,7 @@ fn main() {
         silence_db.get()
     );
 
-    let sr = Frequency::hertz(48_000.0_f64);
+    let sr = SampleRate::new(Frequency::hertz(48_000.0_f64));
     let a4 = MidiNote::new(69.0);
     let a5 = Frequency::hertz(880.0);
     let interval: Semitones<f64> = a5 - a4;
@@ -52,7 +52,8 @@ fn main() {
     );
 
     let mut phase = Phase::<f64, Radians>::zero();
-    let inc = PhaseIncrement::from_frequency_inv_sr(Frequency::hertz(12_000.0), 1.0 / sr.get());
+    let inc =
+        PhaseIncrement::from_frequency_sample_dur(Frequency::hertz(12_000.0), sr.to_sample_dur());
     for step in 0..4 {
         phase += inc;
         println!("phase[{step}] = {:.4} rad", phase.get());

@@ -25,6 +25,20 @@ const DEFAULT_A4_HZ: f64 = 440.0;
 #[derive(Copy, Clone, Debug, Default, PartialEq, PartialOrd)]
 pub struct Frequency<T, U = Hertz>(pub T, PhantomData<U>);
 
+/// Strong type for a sample rate, wrapping [`Frequency`] in [`Hertz`].
+#[repr(transparent)]
+#[derive(Copy, Clone, Debug, Default, PartialEq, PartialOrd)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(transparent))]
+pub struct SampleRate<T>(pub Frequency<T, Hertz>);
+
+/// Duration of one sample in seconds (inverse of [`SampleRate`]); `f32`/`f64` only.
+#[repr(transparent)]
+#[derive(Copy, Clone, Debug, Default, PartialEq, PartialOrd)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(transparent))]
+pub struct SampleDur<T>(pub T);
+
 /// MIDI note number (`A4 = 69.0` fractional, `69` for `u8`).
 #[repr(transparent)]
 #[derive(Copy, Clone, Debug, Default, PartialEq, PartialOrd)]
@@ -75,6 +89,119 @@ impl<'de, T: serde::Deserialize<'de>, U> serde::Deserialize<'de> for Frequency<T
     }
 }
 
+impl<T: UnitScalar> SampleRate<T> {
+    #[inline]
+    pub const fn new(freq: Frequency<T, Hertz>) -> Self {
+        Self(freq)
+    }
+
+    #[inline]
+    pub const fn get(self) -> Frequency<T, Hertz> {
+        self.0
+    }
+}
+
+macro_rules! impl_sample_rate_dur {
+    ($ty:ty) => {
+        impl SampleRate<$ty> {
+            #[inline]
+            pub fn to_sample_dur(self) -> SampleDur<$ty> {
+                SampleDur::<$ty>::from_sample_rate(self)
+            }
+        }
+
+        impl SampleDur<$ty> {
+            #[inline]
+            pub const fn new(seconds: $ty) -> Self {
+                Self(seconds)
+            }
+
+            #[inline]
+            pub const fn get(self) -> $ty {
+                self.0
+            }
+
+            #[inline]
+            pub fn from_nanos(nanos: u64) -> Self {
+                Self((nanos as f64 / 1_000_000_000.0) as $ty)
+            }
+
+            #[inline]
+            pub fn to_nanos(self) -> u64 {
+                #[cfg(feature = "std")]
+                {
+                    (self.0 as f64 * 1_000_000_000.0).round() as u64
+                }
+                #[cfg(all(not(feature = "std"), feature = "libm"))]
+                {
+                    libm::round(self.0 as f64 * 1_000_000_000.0) as u64
+                }
+            }
+
+            #[inline]
+            pub fn from_seconds_f32(seconds: f32) -> Self {
+                Self(seconds as $ty)
+            }
+
+            #[inline]
+            pub fn from_seconds_f64(seconds: f64) -> Self {
+                Self(seconds as $ty)
+            }
+
+            #[inline]
+            pub fn to_seconds_f32(self) -> f32 {
+                self.0 as f32
+            }
+
+            #[inline]
+            pub fn to_seconds_f64(self) -> f64 {
+                self.0 as f64
+            }
+
+            #[inline]
+            pub fn from_sample_rate(sample_rate: SampleRate<$ty>) -> Self {
+                Self(1.0 / sample_rate.0.0)
+            }
+
+            #[inline]
+            pub fn to_sample_rate(self) -> SampleRate<$ty> {
+                SampleRate::new(Frequency::hertz(1.0 / self.0))
+            }
+        }
+
+        impl From<SampleRate<$ty>> for SampleDur<$ty> {
+            #[inline]
+            fn from(value: SampleRate<$ty>) -> Self {
+                Self::from_sample_rate(value)
+            }
+        }
+
+        impl From<SampleDur<$ty>> for SampleRate<$ty> {
+            #[inline]
+            fn from(value: SampleDur<$ty>) -> Self {
+                value.to_sample_rate()
+            }
+        }
+    };
+}
+
+impl_sample_rate_dur!(f32);
+impl_sample_rate_dur!(f64);
+
+impl<T: UnitScalar> From<Frequency<T, Hertz>> for SampleRate<T> {
+    #[inline]
+    fn from(value: Frequency<T, Hertz>) -> Self {
+        Self::new(value)
+    }
+}
+
+impl<T: UnitScalar> From<SampleRate<T>> for Frequency<T, Hertz> {
+    #[inline]
+    fn from(value: SampleRate<T>) -> Self {
+        value.get()
+    }
+}
+
 impl<T: UnitScalar, U: FrequencyUnit> Frequency<T, U> {
     #[inline]
     pub const fn new(value: T) -> Self {
@@ -102,19 +229,16 @@ impl<T: UnitScalar> Frequency<T, Hertz> {
     }
 
     #[inline]
-    pub fn to_cycles_per_sample(
-        self,
-        sample_rate: Frequency<T, Hertz>,
-    ) -> Frequency<T, CyclesPerSample> {
-        Frequency::new(self.0 / sample_rate.0)
+    pub fn to_cycles_per_sample(self, sample_rate: SampleRate<T>) -> Frequency<T, CyclesPerSample> {
+        Frequency::new(self.0 / sample_rate.0.0)
     }
 
     #[inline]
     pub fn to_radians_per_sample(
         self,
-        sample_rate: Frequency<T, Hertz>,
+        sample_rate: SampleRate<T>,
     ) -> Frequency<T, RadiansPerSample> {
-        Frequency::new(T::from_f64(TAU) * self.0 / sample_rate.0)
+        Frequency::new(T::from_f64(TAU) * self.0 / sample_rate.0.0)
     }
 }
 
@@ -125,13 +249,13 @@ impl<T: UnitScalar> Frequency<T, CyclesPerSample> {
     }
 
     #[inline]
-    pub fn from_hertz(freq: Frequency<T, Hertz>, sample_rate: Frequency<T, Hertz>) -> Self {
+    pub fn from_hertz(freq: Frequency<T, Hertz>, sample_rate: SampleRate<T>) -> Self {
         freq.to_cycles_per_sample(sample_rate)
     }
 
     #[inline]
-    pub fn to_hertz(self, sample_rate: Frequency<T, Hertz>) -> Frequency<T, Hertz> {
-        Frequency::new(self.0 * sample_rate.0)
+    pub fn to_hertz(self, sample_rate: SampleRate<T>) -> Frequency<T, Hertz> {
+        Frequency::new(self.0 * sample_rate.0.0)
     }
 
     #[inline]
@@ -147,13 +271,13 @@ impl<T: UnitScalar> Frequency<T, RadiansPerSample> {
     }
 
     #[inline]
-    pub fn from_hertz(freq: Frequency<T, Hertz>, sample_rate: Frequency<T, Hertz>) -> Self {
+    pub fn from_hertz(freq: Frequency<T, Hertz>, sample_rate: SampleRate<T>) -> Self {
         freq.to_radians_per_sample(sample_rate)
     }
 
     #[inline]
-    pub fn to_hertz(self, sample_rate: Frequency<T, Hertz>) -> Frequency<T, Hertz> {
-        Frequency::new(self.0 * sample_rate.0 * T::from_f64(INV_TAU))
+    pub fn to_hertz(self, sample_rate: SampleRate<T>) -> Frequency<T, Hertz> {
+        Frequency::new(self.0 * sample_rate.0.0 * T::from_f64(INV_TAU))
     }
 
     #[inline]
@@ -981,7 +1105,8 @@ mod tests {
     use core::f64::consts::{FRAC_PI_2, PI};
 
     use super::{
-        Cents, CyclesPerSample, Frequency, MidiNote, Octave, RadiansPerSample, Ratio, Semitones,
+        Cents, CyclesPerSample, Frequency, MidiNote, Octave, RadiansPerSample, Ratio, SampleDur,
+        SampleRate, Semitones,
     };
 
     fn assert_close_f32(a: f32, b: f32, eps: f32) {
@@ -1113,7 +1238,7 @@ mod tests {
     #[test]
     fn cycles_and_radians_per_sample() {
         for &sr_hz in &[44_100.0_f64, 48_000.0, 96_000.0] {
-            let sr = Frequency::hertz(sr_hz);
+            let sr = SampleRate::new(Frequency::hertz(sr_hz));
             assert_close_f64(
                 Frequency::hertz(0.0).to_cycles_per_sample(sr).get(),
                 0.0,
@@ -1319,7 +1444,7 @@ mod tests {
         assert_close_f32(st8[7], 48.0, 1e-4);
 
         let hz2 = Frequency::hertz(f64x2::from([0.0, 24_000.0]));
-        let sr2 = Frequency::hertz(f64x2::splat(48_000.0));
+        let sr2 = SampleRate::new(Frequency::hertz(f64x2::splat(48_000.0)));
         let rad2 = hz2.to_radians_per_sample(sr2).get().to_array();
         assert_close_f64(rad2[0], 0.0, 1e-12);
         assert_close_f64(rad2[1], PI, 1e-12);
@@ -1437,6 +1562,47 @@ mod tests {
         assert_eq!(-Semitones::new(i16::MIN), Semitones::new(i16::MAX));
     }
 
+    #[test]
+    fn sample_rate_and_sample_dur() {
+        let sr = SampleRate::new(Frequency::hertz(48_000.0_f64));
+        assert_eq!(sr.get(), Frequency::hertz(48_000.0_f64));
+        assert_eq!(Frequency::from(sr), Frequency::hertz(48_000.0_f64));
+        assert_eq!(SampleRate::from(Frequency::hertz(48_000.0_f64)), sr);
+
+        let dur = sr.to_sample_dur();
+        assert_close_f64(dur.get(), 1.0 / 48_000.0, 1e-15);
+        assert_eq!(dur.to_sample_rate(), sr);
+        assert_eq!(SampleDur::from(sr), dur);
+        assert_eq!(SampleRate::from(dur), sr);
+        assert_close_f64(
+            SampleDur::<f64>::from_sample_rate(sr).get(),
+            1.0 / 48_000.0,
+            1e-15,
+        );
+
+        assert_eq!(SampleDur::<f64>::new(1.0 / 48_000.0).to_nanos(), 20_833);
+        assert_eq!(SampleDur::<f64>::new(1.0 / 44_100.0).to_nanos(), 22_676);
+        assert_eq!(SampleDur::<f32>::new(1.0 / 48_000.0).to_nanos(), 20_833);
+        assert_close_f64(
+            SampleDur::<f64>::from_nanos(20_833).to_seconds_f64(),
+            20_833.0 / 1_000_000_000.0,
+            1e-15,
+        );
+        assert_eq!(SampleDur::<f64>::from_nanos(20_833).to_nanos(), 20_833);
+
+        let dur32 = SampleDur::<f32>::from_seconds_f64(0.5);
+        assert_eq!(dur32.get(), 0.5_f32);
+        assert_eq!(dur32.to_seconds_f32(), 0.5_f32);
+        assert_eq!(dur32.to_seconds_f64(), 0.5_f64);
+        let dur64 = SampleDur::<f64>::from_seconds_f32(0.25_f32);
+        assert_eq!(dur64.get(), 0.25_f64);
+        assert_eq!(dur64.to_seconds_f32(), 0.25_f32);
+
+        let sr32 = SampleRate::new(Frequency::hertz(48_000.0_f32));
+        assert_close_f32(sr32.to_sample_dur().get(), 1.0 / 48_000.0, 1e-10);
+        assert_eq!(sr32.to_sample_dur().to_sample_rate(), sr32);
+    }
+
     #[cfg(feature = "serde")]
     #[test]
     fn serde_round_trips() {
@@ -1504,6 +1670,18 @@ mod tests {
         assert_eq!(
             serde_json::from_str::<Ratio<f64>>(&serde_json::to_string(&ratio).unwrap()).unwrap(),
             ratio
+        );
+
+        let sr = SampleRate::new(Frequency::hertz(48_000.0_f64));
+        assert_eq!(
+            serde_json::from_str::<SampleRate<f64>>(&serde_json::to_string(&sr).unwrap()).unwrap(),
+            sr
+        );
+
+        let dur = SampleDur::<f32>::new(0.25);
+        assert_eq!(
+            serde_json::from_str::<SampleDur<f32>>(&serde_json::to_string(&dur).unwrap()).unwrap(),
+            dur
         );
     }
 }
