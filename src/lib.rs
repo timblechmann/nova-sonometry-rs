@@ -3,7 +3,7 @@
 //! ```
 //! use nova_sonometry::perceptual::Slaney;
 //! use nova_sonometry::phase::Radians;
-//! use nova_sonometry::{Amplitude, Frequency, Mel, MidiNote, Phase, PhaseIncrement, Semitones};
+//! use nova_sonometry::{Amplitude, Frequency, Mel, MidiNote, Phase, PhaseIncrement, SampleDur, Semitones};
 //!
 //! let db = Amplitude::new(0.5_f32).to_decibel();
 //! assert!((db.get() - -6.0206).abs() < 1e-3);
@@ -15,7 +15,7 @@
 //! let _mel: Mel<f64, Slaney> = Mel::from_frequency(octave_up);
 //!
 //! let mut phase = Phase::<f64, Radians>::zero();
-//! let inc = PhaseIncrement::from_frequency_inv_sr(octave_up, 1.0 / 48_000.0);
+//! let inc = PhaseIncrement::from_frequency_sample_dur(octave_up, SampleDur::<f64>::new(1.0 / 48_000.0));
 //! phase += inc;
 //! ```
 
@@ -38,5 +38,5 @@ pub mod scalar;
 pub use amplitude::{Amplitude, Decibel, Power};
 pub use perceptual::{Bark, Erb, Mel};
 pub use phase::{Phase, PhaseIncrement};
-pub use pitch::{Cents, Frequency, MidiNote, Octave, Ratio, Semitones};
+pub use pitch::{Cents, Frequency, MidiNote, Octave, Ratio, SampleDur, SampleRate, Semitones};
 pub use scalar::UnitScalar;

@@ -4,7 +4,9 @@ use core::f64::consts::TAU;
 use core::marker::PhantomData;
 use core::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Sub, SubAssign};
 
-use crate::pitch::{CyclesPerSample, Frequency, Hertz, RadiansPerSample, Ratio};
+use crate::pitch::{
+    CyclesPerSample, Frequency, Hertz, RadiansPerSample, Ratio, SampleDur, SampleRate,
+};
 use crate::scalar::UnitScalar;
 
 const INV_TAU: f64 = 1.0 / TAU;
@@ -136,19 +138,22 @@ impl<T: UnitScalar, S: PhaseScale> PhaseIncrement<T, S> {
         Self(T::from_f64(0.0), PhantomData)
     }
 
-    /// Fast-path constructor using precomputed `1.0 / sample_rate` (no division).
+    /// Fast-path constructor using a precomputed sample duration (no division).
     #[inline]
-    pub fn from_frequency_inv_sr(freq: Frequency<T, Hertz>, inv_sample_rate: T) -> Self {
+    pub fn from_frequency_sample_dur(freq: Frequency<T, Hertz>, sample_dur: SampleDur<T>) -> Self {
         Self(
-            freq.get() * inv_sample_rate * T::from_f64(S::FULL_TURN),
+            freq.get() * sample_dur.0 * T::from_f64(S::FULL_TURN),
             PhantomData,
         )
     }
 
     /// Setup-path constructor computing `1.0 / sample_rate`.
     #[inline]
-    pub fn from_frequency(freq: Frequency<T, Hertz>, sample_rate: Frequency<T, Hertz>) -> Self {
-        Self::from_frequency_inv_sr(freq, T::from_f64(1.0) / sample_rate.get())
+    pub fn from_frequency(freq: Frequency<T, Hertz>, sample_rate: SampleRate<T>) -> Self {
+        Self(
+            freq.get() * (T::from_f64(1.0) / sample_rate.0.0) * T::from_f64(S::FULL_TURN),
+            PhantomData,
+        )
     }
 }
 
@@ -391,7 +396,7 @@ mod tests {
     use core::f64::consts::{PI, TAU};
 
     use super::{Normalized, Phase, PhaseIncrement, Radians};
-    use crate::pitch::{Frequency, Ratio};
+    use crate::pitch::{Frequency, Ratio, SampleDur, SampleRate};
 
     #[cfg(feature = "wide")]
     fn assert_close_f32(a: f32, b: f32, eps: f32) {
@@ -424,9 +429,10 @@ mod tests {
 
     #[test]
     fn wrapping_add_and_fast_increment() {
-        let inv_sr = 1.0_f64 / 48_000.0;
-        let inc: PhaseIncrement<f64> =
-            PhaseIncrement::from_frequency_inv_sr(Frequency::new(12_000.0), inv_sr);
+        let inc: PhaseIncrement<f64> = PhaseIncrement::from_frequency_sample_dur(
+            Frequency::new(12_000.0),
+            SampleDur::<f64>::new(1.0 / 48_000.0),
+        );
         assert_close_f64(inc.get(), 0.25, 1e-12);
 
         let mut p = Phase::zero();
@@ -442,8 +448,10 @@ mod tests {
         p_sub -= inc;
         assert_close_f64(p_sub.get(), 0.85, 1e-12);
 
-        let inc_rad: PhaseIncrement<f64, Radians> =
-            PhaseIncrement::from_frequency(Frequency::hertz(12_000.0), Frequency::hertz(48_000.0));
+        let inc_rad: PhaseIncrement<f64, Radians> = PhaseIncrement::from_frequency(
+            Frequency::hertz(12_000.0),
+            SampleRate::new(Frequency::hertz(48_000.0)),
+        );
         assert_close_f64(inc_rad.get(), PI * 0.5, 1e-12);
         assert_close_f64(inc_rad.to_normalized().get(), 0.25, 1e-12);
         assert_close_f64(inc.to_radians().get(), PI * 0.5, 1e-12);
@@ -499,10 +507,7 @@ mod tests {
         use wide::f32x4;
 
         let mut p = Phase::<f32x4>::new(f32x4::from([0.9, -0.1, 0.25, 1.5]));
-        let inc = PhaseIncrement::from_frequency_inv_sr(
-            Frequency::new(f32x4::splat(12_000.0)),
-            f32x4::splat(1.0 / 48_000.0),
-        );
+        let inc = PhaseIncrement::new(f32x4::splat(0.25));
         p += inc;
         let arr = p.get().to_array();
         assert_close_f32(arr[0], 0.15, 1e-5);
