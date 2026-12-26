@@ -46,8 +46,11 @@ Unit markers (`pitch::units`, implementing `FrequencyUnit`): `Hertz` (cycles/sec
   - Ops: `Freq ± Freq -> Freq`, `Freq / Freq -> Ratio`, `Freq * Ratio -> Freq`, `Freq / Ratio -> Freq`, `Freq * T -> Freq`, `Freq / T -> Freq` (+ assign), `Freq - MidiNote -> Semitones` (Hz), `Freq ± {Semitones, Cents, Octave} -> Freq` (+ assign)
 - `MidiNote<T>` (fractional MIDI): `to_frequency()`
   - Ops: `MidiNote - {MidiNote, Freq} -> Semitones`, `MidiNote ± {Semitones, Cents, Octave, Ratio} -> MidiNote` (+ assign)
+- `MidiNote<u8>` (integer MIDI): `to_frequency::<T>() -> Frequency<T, Hertz>`
+  - Ops: `MidiNote - MidiNote -> Semitones<i16>`, `MidiNote ± Semitones<i16> -> MidiNote` (clamped `0..=127`, + assign). No naked-integer arithmetic, no fractional transpose.
 - `Semitones<T>`: `to_ratio()`, `from_ratio(ratio)`
   - Ops: `±` (and mixed with `Cents`/`Octave`), unary `-`, `* T`, `/ T` (+ assign)
+- `Semitones<i16>` (integer interval): `±`, unary `-` (saturating, + assign). No scaling, no naked-integer arithmetic.
 - `Cents<T>` (`100` per semitone): `to_semitones()`, `from_semitones(st)`, `to_ratio()`, `from_ratio(ratio)`
   - Ops: `±` (and mixed with `Semitones`/`Octave`), unary `-`, `* T`, `/ T` (+ assign)
 - `Octave<T>` (`12` semitones): `to_semitones()`, `from_semitones(st)`, `to_ratio()`, `from_ratio(ratio)`
@@ -55,7 +58,7 @@ Unit markers (`pitch::units`, implementing `FrequencyUnit`): `Hertz` (cycles/sec
 - `Ratio<T>`: `unity()`, `to_semitones()`, `from_semitones(st)`
   - Ops: `*`, `/`, `*=`, `/=` (self and scalar `T`)
 
-`From` impls: `MidiNote ↔ Frequency<T, Hertz>`, `Frequency<T, CyclesPerSample> ↔ Frequency<T, RadiansPerSample>`, `Semitones ↔ Ratio`, `Semitones ↔ Cents`, `Ratio ↔ Cents`, `Semitones ↔ Octave`, `Ratio ↔ Octave`, `Cents ↔ Octave`.
+`From` impls: `MidiNote ↔ Frequency<T, Hertz>`, `Frequency<T, CyclesPerSample> ↔ Frequency<T, RadiansPerSample>`, `Semitones ↔ Ratio`, `Semitones ↔ Cents`, `Ratio ↔ Cents`, `Semitones ↔ Octave`, `Ratio ↔ Octave`, `Cents ↔ Octave`. Integer variants are forward-only: `MidiNote<u8> -> MidiNote<T>` / `Frequency<T, Hertz>`, `Semitones<i16> -> Semitones<T>`; float→integer conversion is a compile error.
 
 ### Perceptual Scales (`perceptual`)
 

@@ -1,11 +1,6 @@
 //! Linear amplitude and decibel (amplitude ratio) units.
 //!
 //! `Amplitude` and `Power` are dimensionless gains, closed under multiplication and division.
-//!
-//! ```compile_fail
-//! use nova_sonometry::{Amplitude, Power};
-//! let _ = Amplitude::new(2.0_f64) * Power::new(4.0_f64);
-//! ```
 
 use core::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Sub, SubAssign};
 
@@ -402,6 +397,13 @@ impl<T: UnitScalar> DivAssign<T> for Decibel<T> {
         self.0 = self.0 / rhs;
     }
 }
+
+/// ```compile_fail
+/// use nova_sonometry::{Amplitude, Power};
+/// let _ = Amplitude::new(2.0_f64) * Power::new(4.0_f64);
+/// ```
+#[cfg(doctest)]
+mod compile_fail_examples {}
 
 #[cfg(test)]
 mod tests {

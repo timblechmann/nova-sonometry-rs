@@ -1,16 +1,4 @@
 //! Phase and phase-increment types generic over scale (`Normalized` `[0, 1)` or `Radians` `[0, 2π)`).
-//!
-//! ```compile_fail
-//! use nova_sonometry::Phase;
-//! let p = Phase::<f64>::zero();
-//! let _ = p * 2.0;
-//! ```
-//!
-//! ```compile_fail
-//! use nova_sonometry::Phase;
-//! let p = Phase::<f64>::zero();
-//! let _ = p + p;
-//! ```
 
 use core::f64::consts::TAU;
 use core::marker::PhantomData;
@@ -383,6 +371,20 @@ impl<T: UnitScalar, S: PhaseScale> DivAssign<T> for PhaseIncrement<T, S> {
         self.0 = self.0 / rhs;
     }
 }
+
+/// ```compile_fail
+/// use nova_sonometry::Phase;
+/// let p = Phase::<f64>::zero();
+/// let _ = p * 2.0;
+/// ```
+///
+/// ```compile_fail
+/// use nova_sonometry::Phase;
+/// let p = Phase::<f64>::zero();
+/// let _ = p + p;
+/// ```
+#[cfg(doctest)]
+mod compile_fail_examples {}
 
 #[cfg(test)]
 mod tests {

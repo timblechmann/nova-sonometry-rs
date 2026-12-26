@@ -1,10 +1,4 @@
 //! Pitch, frequency, and interval units with equal-temperament conversions (`A4 = 69.0 = 440.0 Hz`).
-//!
-//! ```compile_fail
-//! use nova_sonometry::Frequency;
-//! let f = Frequency::hertz(440.0_f64);
-//! let _ = f * f;
-//! ```
 
 pub mod units;
 
@@ -31,7 +25,7 @@ const DEFAULT_A4_HZ: f64 = 440.0;
 #[derive(Copy, Clone, Debug, Default, PartialEq, PartialOrd)]
 pub struct Frequency<T, U = Hertz>(pub T, PhantomData<U>);
 
-/// Fractional MIDI note number (`A4 = 69.0`).
+/// MIDI note number (`A4 = 69.0` fractional, `69` for `u8`).
 #[repr(transparent)]
 #[derive(Copy, Clone, Debug, Default, PartialEq, PartialOrd)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -168,17 +162,21 @@ impl<T: UnitScalar> Frequency<T, RadiansPerSample> {
     }
 }
 
-impl<T: UnitScalar> MidiNote<T> {
+impl<T> MidiNote<T> {
     #[inline]
     pub const fn new(value: T) -> Self {
         Self(value)
     }
+}
 
+impl<T: Copy> MidiNote<T> {
     #[inline]
     pub const fn get(self) -> T {
         self.0
     }
+}
 
+impl<T: UnitScalar> MidiNote<T> {
     #[inline]
     pub fn to_frequency(self) -> Frequency<T, Hertz> {
         let exponent = (self.0 - T::from_f64(MIDI_A4)) * T::from_f64(INV_SEMITONES_PER_OCTAVE);
@@ -186,17 +184,34 @@ impl<T: UnitScalar> MidiNote<T> {
     }
 }
 
-impl<T: UnitScalar> Semitones<T> {
+impl MidiNote<u8> {
+    #[inline]
+    pub fn to_frequency<T: UnitScalar>(self) -> Frequency<T, Hertz> {
+        let exponent = (T::from_f64(self.0 as f64) - T::from_f64(MIDI_A4))
+            * T::from_f64(INV_SEMITONES_PER_OCTAVE);
+        Frequency::hertz(T::from_f64(DEFAULT_A4_HZ) * exponent.exp2())
+    }
+
+    fn transposed(self, delta: i32) -> Self {
+        Self((self.0 as i32 + delta).clamp(0, 127) as u8)
+    }
+}
+
+impl<T> Semitones<T> {
     #[inline]
     pub const fn new(value: T) -> Self {
         Self(value)
     }
+}
 
+impl<T: Copy> Semitones<T> {
     #[inline]
     pub const fn get(self) -> T {
         self.0
     }
+}
 
+impl<T: UnitScalar> Semitones<T> {
     #[inline]
     pub fn to_ratio(self) -> Ratio<T> {
         Ratio((self.0 * T::from_f64(INV_SEMITONES_PER_OCTAVE)).exp2())
@@ -413,6 +428,27 @@ impl<T: UnitScalar> From<Octave<T>> for Cents<T> {
     }
 }
 
+impl<T: UnitScalar> From<MidiNote<u8>> for MidiNote<T> {
+    #[inline]
+    fn from(value: MidiNote<u8>) -> Self {
+        Self(T::from_f64(value.0 as f64))
+    }
+}
+
+impl<T: UnitScalar> From<MidiNote<u8>> for Frequency<T, Hertz> {
+    #[inline]
+    fn from(value: MidiNote<u8>) -> Self {
+        value.to_frequency()
+    }
+}
+
+impl<T: UnitScalar> From<Semitones<i16>> for Semitones<T> {
+    #[inline]
+    fn from(value: Semitones<i16>) -> Self {
+        Self(T::from_f64(value.0 as f64))
+    }
+}
+
 impl<T: UnitScalar, U: FrequencyUnit> Add for Frequency<T, U> {
     type Output = Self;
 
@@ -585,6 +621,88 @@ impl_midi_transpose!(Semitones, |x: Semitones<T>| x);
 impl_midi_transpose!(Cents, |x: Cents<T>| x.to_semitones());
 impl_midi_transpose!(Octave, |x: Octave<T>| x.to_semitones());
 impl_midi_transpose!(Ratio, |x: Ratio<T>| x.to_semitones());
+
+impl Sub for MidiNote<u8> {
+    type Output = Semitones<i16>;
+
+    #[inline]
+    fn sub(self, rhs: Self) -> Self::Output {
+        Semitones(self.0 as i16 - rhs.0 as i16)
+    }
+}
+
+impl Add<Semitones<i16>> for MidiNote<u8> {
+    type Output = Self;
+
+    #[inline]
+    fn add(self, rhs: Semitones<i16>) -> Self::Output {
+        self.transposed(rhs.0 as i32)
+    }
+}
+
+impl AddAssign<Semitones<i16>> for MidiNote<u8> {
+    #[inline]
+    fn add_assign(&mut self, rhs: Semitones<i16>) {
+        *self = self.transposed(rhs.0 as i32);
+    }
+}
+
+impl Sub<Semitones<i16>> for MidiNote<u8> {
+    type Output = Self;
+
+    #[inline]
+    fn sub(self, rhs: Semitones<i16>) -> Self::Output {
+        self.transposed(-(rhs.0 as i32))
+    }
+}
+
+impl SubAssign<Semitones<i16>> for MidiNote<u8> {
+    #[inline]
+    fn sub_assign(&mut self, rhs: Semitones<i16>) {
+        *self = self.transposed(-(rhs.0 as i32));
+    }
+}
+
+impl Add for Semitones<i16> {
+    type Output = Self;
+
+    #[inline]
+    fn add(self, rhs: Self) -> Self::Output {
+        Self(self.0.saturating_add(rhs.0))
+    }
+}
+
+impl AddAssign for Semitones<i16> {
+    #[inline]
+    fn add_assign(&mut self, rhs: Self) {
+        self.0 = self.0.saturating_add(rhs.0);
+    }
+}
+
+impl Sub for Semitones<i16> {
+    type Output = Self;
+
+    #[inline]
+    fn sub(self, rhs: Self) -> Self::Output {
+        Self(self.0.saturating_sub(rhs.0))
+    }
+}
+
+impl SubAssign for Semitones<i16> {
+    #[inline]
+    fn sub_assign(&mut self, rhs: Self) {
+        self.0 = self.0.saturating_sub(rhs.0);
+    }
+}
+
+impl Neg for Semitones<i16> {
+    type Output = Self;
+
+    #[inline]
+    fn neg(self) -> Self::Output {
+        Self(self.0.saturating_neg())
+    }
+}
 
 macro_rules! impl_freq_transpose {
     ($interval:ident) => {
@@ -829,6 +947,34 @@ impl<T: UnitScalar> DivAssign for Ratio<T> {
         self.0 = self.0 / rhs.0;
     }
 }
+
+/// ```compile_fail
+/// use nova_sonometry::Frequency;
+/// let f = Frequency::hertz(440.0_f64);
+/// let _ = f * f;
+/// ```
+///
+/// ```compile_fail
+/// use nova_sonometry::MidiNote;
+/// let _: MidiNote<u8> = MidiNote::new(69.0_f64).into();
+/// ```
+///
+/// ```compile_fail
+/// use nova_sonometry::Semitones;
+/// let _: Semitones<i16> = Semitones::new(12.0_f64).into();
+/// ```
+///
+/// ```compile_fail
+/// use nova_sonometry::MidiNote;
+/// let _ = MidiNote::new(69u8) + 12_i16;
+/// ```
+///
+/// ```compile_fail
+/// use nova_sonometry::Semitones;
+/// let _ = Semitones::new(12_i16) * 2_i16;
+/// ```
+#[cfg(doctest)]
+mod compile_fail_examples {}
 
 #[cfg(test)]
 mod tests {
@@ -1204,6 +1350,93 @@ mod tests {
         assert_close_f64(st2[1], 12.0, 1e-12);
     }
 
+    #[test]
+    fn midi_note_u8_and_semitones_i16() {
+        assert_eq!(MidiNote::new(69u8).get(), 69);
+        assert_eq!(MidiNote::<u8>::default(), MidiNote::new(0));
+        assert_eq!(Semitones::<i16>::default(), Semitones::new(0));
+
+        assert_close_f32(MidiNote::new(69u8).to_frequency::<f32>().get(), 440.0, 1e-4);
+        assert_close_f64(
+            MidiNote::new(69u8).to_frequency::<f64>().get(),
+            440.0,
+            1e-12,
+        );
+        assert_close_f64(
+            MidiNote::new(81u8).to_frequency::<f64>().get(),
+            880.0,
+            1e-11,
+        );
+
+        assert_eq!(MidiNote::<f32>::from(MidiNote::new(69u8)).get(), 69.0_f32);
+        assert_close_f64(
+            Frequency::<f64>::from(MidiNote::new(69u8)).get(),
+            440.0,
+            1e-12,
+        );
+        assert_eq!(
+            Semitones::<f64>::from(Semitones::new(12_i16)).get(),
+            12.0_f64
+        );
+
+        assert_eq!(
+            MidiNote::new(81u8) - MidiNote::new(69u8),
+            Semitones::new(12_i16)
+        );
+        assert_eq!(
+            MidiNote::new(69u8) - MidiNote::new(81u8),
+            Semitones::new(-12_i16)
+        );
+        assert_eq!(
+            MidiNote::new(69u8) + Semitones::new(12_i16),
+            MidiNote::new(81u8)
+        );
+        assert_eq!(
+            MidiNote::new(69u8) - Semitones::new(12_i16),
+            MidiNote::new(57u8)
+        );
+
+        let mut note = MidiNote::new(69u8);
+        note += Semitones::new(12_i16);
+        assert_eq!(note, MidiNote::new(81u8));
+        note -= Semitones::new(12_i16);
+        assert_eq!(note, MidiNote::new(69u8));
+
+        assert_eq!(
+            MidiNote::new(127u8) + Semitones::new(1_i16),
+            MidiNote::new(127u8)
+        );
+        assert_eq!(
+            MidiNote::new(0u8) - Semitones::new(1_i16),
+            MidiNote::new(0u8)
+        );
+        assert_eq!(
+            MidiNote::new(120u8) + Semitones::new(12_i16),
+            MidiNote::new(127u8)
+        );
+        assert_eq!(
+            MidiNote::new(5u8) - Semitones::new(12_i16),
+            MidiNote::new(0u8)
+        );
+
+        let mut st = Semitones::new(12_i16);
+        st += Semitones::new(1_i16);
+        assert_eq!(st, Semitones::new(13_i16));
+        st -= Semitones::new(3_i16);
+        assert_eq!(st, Semitones::new(10_i16));
+        assert_eq!(-st, Semitones::new(-10_i16));
+
+        assert_eq!(
+            Semitones::new(i16::MAX) + Semitones::new(1_i16),
+            Semitones::new(i16::MAX)
+        );
+        assert_eq!(
+            Semitones::new(i16::MIN) - Semitones::new(1_i16),
+            Semitones::new(i16::MIN)
+        );
+        assert_eq!(-Semitones::new(i16::MIN), Semitones::new(i16::MAX));
+    }
+
     #[cfg(feature = "serde")]
     #[test]
     fn serde_round_trips() {
@@ -1239,6 +1472,20 @@ mod tests {
         assert_eq!(
             serde_json::from_str::<Semitones<f64>>(&serde_json::to_string(&st).unwrap()).unwrap(),
             st
+        );
+
+        let midi_u8 = MidiNote::new(69u8);
+        assert_eq!(
+            serde_json::from_str::<MidiNote<u8>>(&serde_json::to_string(&midi_u8).unwrap())
+                .unwrap(),
+            midi_u8
+        );
+
+        let st_i16 = Semitones::new(-12_i16);
+        assert_eq!(
+            serde_json::from_str::<Semitones<i16>>(&serde_json::to_string(&st_i16).unwrap())
+                .unwrap(),
+            st_i16
         );
 
         let cents = Cents::new(50.0_f32);
