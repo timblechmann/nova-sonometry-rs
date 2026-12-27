@@ -23,7 +23,7 @@ jobs:
       - run: cargo fmt --check
 
   test:
-    name: ${{ matrix.toolchain }} · std:${{ matrix.std }} libm:${{ matrix.libm }} wide:${{ matrix.wide }} portable:${{ matrix.portable }} serde:${{ matrix.serde }}
+    name: ${{ matrix.toolchain }} · std:${{ matrix.std }} libm:${{ matrix.libm }} wide:${{ matrix.wide }} portable:${{ matrix.portable }} serde:${{ matrix.serde }} const:${{ matrix.const_traits }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -35,11 +35,14 @@ jobs:
         wide: [true, false]
         portable: [true, false]
         serde: [true, false]
-        # portable-simd requires nightly; nightly without it duplicates stable.
+        const_traits: [true, false]
+        # portable-simd and const-traits require nightly; nightly without
+        # portable-simd and const-traits duplicates stable.
         # Exactly one of std/libm: both selects std paths and leaves libm unused.
         exclude:
           - { toolchain: stable, portable: true }
-          - { toolchain: nightly, portable: false }
+          - { toolchain: stable, const_traits: true }
+          - { toolchain: nightly, portable: false, const_traits: false }
           - { std: false, libm: false }
           - { std: true, libm: true }
     steps:
@@ -50,7 +53,7 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@v2
         with:
-          key: ${{ matrix.toolchain }}-${{ matrix.std }}-${{ matrix.libm }}-${{ matrix.wide }}-${{ matrix.portable }}-${{ matrix.serde }}
+          key: ${{ matrix.toolchain }}-${{ matrix.std }}-${{ matrix.libm }}-${{ matrix.wide }}-${{ matrix.portable }}-${{ matrix.serde }}-${{ matrix.const_traits }}
       - name: Compose features
         env:
           STD: ${{ matrix.std }}
@@ -58,6 +61,7 @@ jobs:
           WIDE: ${{ matrix.wide }}
           PORTABLE: ${{ matrix.portable }}
           SERDE: ${{ matrix.serde }}
+          CONST_TRAITS: ${{ matrix.const_traits }}
         run: |
           features=()
           if [ "$STD" = "true" ]; then features+=(std); fi
@@ -65,6 +69,7 @@ jobs:
           if [ "$WIDE" = "true" ]; then features+=(wide); fi
           if [ "$PORTABLE" = "true" ]; then features+=(portable-simd); fi
           if [ "$SERDE" = "true" ]; then features+=(serde); fi
+          if [ "$CONST_TRAITS" = "true" ]; then features+=(const-traits); fi
           joined=$(IFS=,; echo "${features[*]}")
           echo "FEATURES=$joined" >> "$GITHUB_ENV"
       - name: Clippy
