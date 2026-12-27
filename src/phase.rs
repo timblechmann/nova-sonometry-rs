@@ -4,9 +4,7 @@ use core::f64::consts::TAU;
 use core::marker::PhantomData;
 use core::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Sub, SubAssign};
 
-use crate::pitch::{
-    CyclesPerSample, Frequency, Hertz, RadiansPerSample, Ratio, SampleDur, SampleRate,
-};
+use crate::pitch::{CyclesPerSample, Frequency, Hertz, RadiansPerSample, Ratio, SampleTiming};
 use crate::scalar::UnitScalar;
 
 const INV_TAU: f64 = 1.0 / TAU;
@@ -138,20 +136,11 @@ impl<T: UnitScalar, S: PhaseScale> PhaseIncrement<T, S> {
         Self(T::from_f64(0.0), PhantomData)
     }
 
-    /// Fast-path constructor using a precomputed sample duration (no division).
+    /// Constructor accepting a [`SampleRate`] or a [`SampleDur`]; a `SampleDur` avoids division.
     #[inline]
-    pub fn from_frequency_sample_dur(freq: Frequency<T, Hertz>, sample_dur: SampleDur<T>) -> Self {
+    pub fn from_frequency<P: SampleTiming<T>>(freq: Frequency<T, Hertz>, timing: P) -> Self {
         Self(
-            freq.get() * sample_dur.0 * T::from_f64(S::FULL_TURN),
-            PhantomData,
-        )
-    }
-
-    /// Setup-path constructor computing `1.0 / sample_rate`.
-    #[inline]
-    pub fn from_frequency(freq: Frequency<T, Hertz>, sample_rate: SampleRate<T>) -> Self {
-        Self(
-            freq.get() * (T::from_f64(1.0) / sample_rate.0.0) * T::from_f64(S::FULL_TURN),
+            freq.get() * timing.to_sample_dur() * T::from_f64(S::FULL_TURN),
             PhantomData,
         )
     }
@@ -429,11 +418,20 @@ mod tests {
 
     #[test]
     fn wrapping_add_and_fast_increment() {
-        let inc: PhaseIncrement<f64> = PhaseIncrement::from_frequency_sample_dur(
+        let inc: PhaseIncrement<f64> = PhaseIncrement::from_frequency(
             Frequency::new(12_000.0),
             SampleDur::<f64>::new(1.0 / 48_000.0),
         );
         assert_close_f64(inc.get(), 0.25, 1e-12);
+        assert_close_f64(
+            PhaseIncrement::<f64>::from_frequency(
+                Frequency::new(12_000.0),
+                SampleRate::new(Frequency::hertz(48_000.0)),
+            )
+            .get(),
+            inc.get(),
+            1e-12,
+        );
 
         let mut p = Phase::zero();
         for expected in [0.25, 0.5, 0.75, 0.0, 0.25] {
