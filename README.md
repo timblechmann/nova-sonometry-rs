@@ -40,11 +40,12 @@ Unit markers (`pitch::units`, implementing `FrequencyUnit`): `Hertz` (cycles/sec
 
 - `Frequency<T, U = Hertz>`:
   - Constructors: `hertz(v)`, `cycles_per_sample(v)`, `radians_per_sample(v)`
-  - `Frequency<T, Hertz>`: `to_midi()`, `to_cycles_per_sample(sr)`, `to_radians_per_sample(sr)` (`sr: SampleRate<T>`)
-  - `Frequency<T, CyclesPerSample>`: `from_hertz(freq, sr)`, `to_hertz(sr)`, `to_radians_per_sample()`
-  - `Frequency<T, RadiansPerSample>`: `from_hertz(freq, sr)`, `to_hertz(sr)`, `to_cycles_per_sample()`
+  - `Frequency<T, Hertz>`: `to_midi()`, `to_cycles_per_sample(timing)`, `to_radians_per_sample(timing)` (`timing: impl SampleTiming<T>`)
+  - `Frequency<T, CyclesPerSample>`: `from_hertz(freq, timing)`, `to_hertz(timing)`, `to_radians_per_sample()`
+  - `Frequency<T, RadiansPerSample>`: `from_hertz(freq, timing)`, `to_hertz(timing)`, `to_cycles_per_sample()`
 - `SampleRate<T>`: wraps `Frequency<T, Hertz>`; `new(freq)`, `get() -> Frequency<T, Hertz>`, `to_sample_dur()` (`f32`/`f64` only). `From` both ways with `Frequency<T, Hertz>`.
 - `SampleDur<T>` (`f32`/`f64` only): one-sample duration in seconds (inverse of `SampleRate`); `new(seconds)`, `get()`, `from_nanos` / `to_nanos()` (round-nearest), `from_seconds_f32` / `from_seconds_f64`, `to_seconds_f32` / `to_seconds_f64`, `from_sample_rate` / `to_sample_rate`. `From` both ways with `SampleRate<T>`.
+- `SampleTiming<T>`: implemented by `SampleRate<T>` and `SampleDur<T>`; `to_sample_rate()` / `to_sample_dur()`. Sample-rate-taking functions accept either (`SampleDur` avoids division).
   - Ops: `Freq ± Freq -> Freq`, `Freq / Freq -> Ratio`, `Freq * Ratio -> Freq`, `Freq / Ratio -> Freq`, `Freq * T -> Freq`, `Freq / T -> Freq` (+ assign), `Freq - MidiNote -> Semitones` (Hz), `Freq ± {Semitones, Cents, Octave} -> Freq` (+ assign)
 - `MidiNote<T>` (fractional MIDI): `to_frequency()`
   - Ops: `MidiNote - {MidiNote, Freq} -> Semitones`, `MidiNote ± {Semitones, Cents, Octave, Ratio} -> MidiNote` (+ assign)
@@ -76,8 +77,7 @@ Generic over `PhaseScale` markers `Normalized` (default, `[0, 1)`) and `Radians`
 - `Phase<T, S = Normalized>`: `zero()`, `to_radians()` / `to_normalized()` (`new` stores raw value; ops wrap results)
   - Ops: `Phase ± PhaseIncrement -> Phase` (+ assign, wrapped into `[0, FULL_TURN)`), `Phase - Phase -> PhaseIncrement` (wrapped difference)
 - `PhaseIncrement<T, S = Normalized>`:
-  - Fast-path (no division): `from_frequency_sample_dur(freq, dur)` (`dur: SampleDur<T>`), `from_cycles_per_sample(freq)`, `from_radians_per_sample(omega)`
-  - Setup helper: `from_frequency(freq, sr)` (`sr: SampleRate<T>`)
+  - `from_frequency(freq, timing)` (`timing: impl SampleTiming<T>`; `SampleDur` avoids division), `from_cycles_per_sample(freq)`, `from_radians_per_sample(omega)`
   - Cross-scale: `to_radians()` / `to_normalized()`
   - Ops: `±`, unary `-`, `* T`, `/ T`, `* Ratio` (+ assign)
 
@@ -98,7 +98,7 @@ let octave_up = Frequency::hertz(440.0) + interval; // 880.0 Hz
 let mel: Mel<f64, Slaney> = Mel::from_frequency(octave_up);
 
 let mut phase = Phase::<f64, Radians>::zero();
-let inc = PhaseIncrement::from_frequency_sample_dur(octave_up, SampleDur::<f64>::new(1.0 / 48_000.0));
+let inc = PhaseIncrement::from_frequency(octave_up, SampleDur::<f64>::new(1.0 / 48_000.0));
 phase += inc;
 ```
 

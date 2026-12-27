@@ -52,8 +52,7 @@ fn main() {
     );
 
     let mut phase = Phase::<f64, Radians>::zero();
-    let inc =
-        PhaseIncrement::from_frequency_sample_dur(Frequency::hertz(12_000.0), sr.to_sample_dur());
+    let inc = PhaseIncrement::from_frequency(Frequency::hertz(12_000.0), sr.to_sample_dur());
     for step in 0..4 {
         phase += inc;
         println!("phase[{step}] = {:.4} rad", phase.get());
