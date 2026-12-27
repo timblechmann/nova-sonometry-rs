@@ -30,12 +30,14 @@ compile_error!("enable either the `std` or `libm` feature for math operations");
 extern crate std;
 
 pub mod amplitude;
+pub mod literals;
 pub mod perceptual;
 pub mod phase;
 pub mod pitch;
 pub mod scalar;
 
 pub use amplitude::{Amplitude, Decibel, Power};
+pub use literals::{FloatLiterals, MidiNoteLiterals, SemitonesLiterals};
 pub use perceptual::{Bark, Erb, Mel};
 pub use phase::{Phase, PhaseIncrement};
 pub use pitch::{

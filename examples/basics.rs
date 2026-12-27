@@ -1,8 +1,9 @@
+use nova_sonometry::literals::FloatLiterals;
 use nova_sonometry::perceptual::Slaney;
 use nova_sonometry::phase::Radians;
 use nova_sonometry::{
-    Amplitude, Bark, Cents, Decibel, Erb, Frequency, Mel, MidiNote, Octave, Phase, PhaseIncrement,
-    Power, SampleRate, Semitones,
+    Amplitude, Bark, Cents, Decibel, Erb, Frequency, Mel, Octave, Phase, PhaseIncrement, Power,
+    Semitones,
 };
 
 fn main() {
@@ -19,8 +20,8 @@ fn main() {
         silence_db.get()
     );
 
-    let sr = SampleRate::new(Frequency::hertz(48_000.0_f64));
-    let a4 = MidiNote::new(69.0);
+    let sr = 48_000.0_f64.sample_rate();
+    let a4 = 69.0_f64.midi_note();
     let a5 = Frequency::hertz(880.0);
     let interval: Semitones<f64> = a5 - a4;
     let detuned = Frequency::hertz(440.0) + Cents::new(50.0);

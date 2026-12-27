@@ -85,6 +85,16 @@ Generic over `PhaseScale` markers `Normalized` (default, `[0, 1)`) and `Radians`
 
 - `UnitScalar`: `from_f64`, `min_finite`, `max`, `sqrt`, `floor`, `select_lt`, `log10`, `log2`, `exp2`, `exp10`
 
+### Literals (`literals`)
+
+Extension traits on primitives (Rust has no user-defined literals); import the trait to use them.
+
+- `FloatLiterals` (`f32` / `f64`): `hz()`, `cycles_per_sample()`, `radians_per_sample()`, `midi_note()`, `semitones()`, `cents()`, `octave()`, `ratio()`, `amplitude()`, `power()`, `decibel()`, `sample_rate()`, `sample_dur()`, `mel()` (HTK), `mel_slaney()`, `bark()`, `erb()`, `phase()` (normalized), `phase_radians()`. E.g. `440.0.hz()`, `48_000.0.sample_rate()`.
+- `MidiNoteLiterals` (`u8` only): `69u8.midi_note()`.
+- `SemitonesLiterals` (`i16` only): `12i16.semitones()`.
+
+Integer literal type is inferred from the trait impl (`69` -> `u8`, `12` -> `i16`); other integer types (`69i32`) have no impl. Methods are not `const`; use `::new` / `::hertz` in `const` contexts.
+
 ## Example
 
 ```rust
