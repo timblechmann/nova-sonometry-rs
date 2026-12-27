@@ -18,9 +18,11 @@
 //! Float literals default to `f64`; suffix for `f32` (`440.0_f32.hz()`).
 //! Integer literal type is inferred from the trait impl (`69` -> `u8`,
 //! `12` -> `i16`); other integer types (`69i32`) have no literal impl.
-//! Trait methods are not `const` (stable Rust
-//! forbids `const fn` in traits); use the `::new` / `::hertz` constructors
-//! in `const` contexts.
+//!
+//! Without the nightly-only `const-traits` feature, trait methods are not
+//! `const` (stable Rust forbids `const fn` in traits); use the `::new` /
+//! `::hertz` constructors in `const` contexts. With `const-traits`, the
+//! traits are `const` and methods work in `const` contexts.
 
 use crate::amplitude::{Amplitude, Decibel, Power};
 use crate::perceptual::{Bark, Erb, Mel, Slaney};
@@ -30,69 +32,9 @@ use crate::pitch::{
     SampleRate, Semitones,
 };
 
-/// Literal constructors for `f32` and `f64` scalars.
-pub trait FloatLiterals: Sized {
-    /// `Frequency<Self, Hertz>` (e.g. `440.0.hz()`).
-    fn hz(self) -> Frequency<Self, Hertz>;
-
-    /// `Frequency<Self, CyclesPerSample>`.
-    fn cycles_per_sample(self) -> Frequency<Self, CyclesPerSample>;
-
-    /// `Frequency<Self, RadiansPerSample>`.
-    fn radians_per_sample(self) -> Frequency<Self, RadiansPerSample>;
-
-    /// `MidiNote<Self>`.
-    fn midi_note(self) -> MidiNote<Self>;
-
-    /// `Semitones<Self>`.
-    fn semitones(self) -> Semitones<Self>;
-
-    /// `Cents<Self>`.
-    fn cents(self) -> Cents<Self>;
-
-    /// `Octave<Self>`.
-    fn octave(self) -> Octave<Self>;
-
-    /// `Ratio<Self>`.
-    fn ratio(self) -> Ratio<Self>;
-
-    /// `Amplitude<Self>`.
-    fn amplitude(self) -> Amplitude<Self>;
-
-    /// `Power<Self>`.
-    fn power(self) -> Power<Self>;
-
-    /// `Decibel<Self>`.
-    fn decibel(self) -> Decibel<Self>;
-
-    /// `SampleRate<Self>`.
-    fn sample_rate(self) -> SampleRate<Self>;
-
-    /// `SampleDur<Self>` (seconds).
-    fn sample_dur(self) -> SampleDur<Self>;
-
-    /// `Mel<Self, Htk>` (HTK scale, the default).
-    fn mel(self) -> Mel<Self>;
-
-    /// `Mel<Self, Slaney>`.
-    fn mel_slaney(self) -> Mel<Self, Slaney>;
-
-    /// `Bark<Self>`.
-    fn bark(self) -> Bark<Self>;
-
-    /// `Erb<Self>`.
-    fn erb(self) -> Erb<Self>;
-
-    /// `Phase<Self, Normalized>`.
-    fn phase(self) -> Phase<Self>;
-
-    /// `Phase<Self, Radians>`.
-    fn phase_radians(self) -> Phase<Self, Radians>;
-}
-
 macro_rules! impl_float_literals {
-    ($ty:ty) => {
-        impl FloatLiterals for $ty {
+    ($ty:ty, $($c:tt)?) => {
+        $($c)? impl FloatLiterals for $ty {
             #[inline]
             fn hz(self) -> Frequency<Self, Hertz> {
                 Frequency::hertz(self)
@@ -191,34 +133,121 @@ macro_rules! impl_float_literals {
     };
 }
 
-impl_float_literals!(f32);
-impl_float_literals!(f64);
+macro_rules! define_float_literals {
+    ($($c:tt)?) => {
+        /// Literal constructors for `f32` and `f64` scalars.
+        pub $($c)? trait FloatLiterals: Sized {
+            /// `Frequency<Self, Hertz>` (e.g. `440.0.hz()`).
+            fn hz(self) -> Frequency<Self, Hertz>;
 
-/// Literal constructor for integer MIDI notes. Implemented only for `u8`.
-pub trait MidiNoteLiterals: Sized {
-    /// `MidiNote<Self>` (e.g. `69u8.midi_note()`).
-    fn midi_note(self) -> MidiNote<Self>;
+            /// `Frequency<Self, CyclesPerSample>`.
+            fn cycles_per_sample(self) -> Frequency<Self, CyclesPerSample>;
+
+            /// `Frequency<Self, RadiansPerSample>`.
+            fn radians_per_sample(self) -> Frequency<Self, RadiansPerSample>;
+
+            /// `MidiNote<Self>`.
+            fn midi_note(self) -> MidiNote<Self>;
+
+            /// `Semitones<Self>`.
+            fn semitones(self) -> Semitones<Self>;
+
+            /// `Cents<Self>`.
+            fn cents(self) -> Cents<Self>;
+
+            /// `Octave<Self>`.
+            fn octave(self) -> Octave<Self>;
+
+            /// `Ratio<Self>`.
+            fn ratio(self) -> Ratio<Self>;
+
+            /// `Amplitude<Self>`.
+            fn amplitude(self) -> Amplitude<Self>;
+
+            /// `Power<Self>`.
+            fn power(self) -> Power<Self>;
+
+            /// `Decibel<Self>`.
+            fn decibel(self) -> Decibel<Self>;
+
+            /// `SampleRate<Self>`.
+            fn sample_rate(self) -> SampleRate<Self>;
+
+            /// `SampleDur<Self>` (seconds).
+            fn sample_dur(self) -> SampleDur<Self>;
+
+            /// `Mel<Self, Htk>` (HTK scale, the default).
+            fn mel(self) -> Mel<Self>;
+
+            /// `Mel<Self, Slaney>`.
+            fn mel_slaney(self) -> Mel<Self, Slaney>;
+
+            /// `Bark<Self>`.
+            fn bark(self) -> Bark<Self>;
+
+            /// `Erb<Self>`.
+            fn erb(self) -> Erb<Self>;
+
+            /// `Phase<Self, Normalized>`.
+            fn phase(self) -> Phase<Self>;
+
+            /// `Phase<Self, Radians>`.
+            fn phase_radians(self) -> Phase<Self, Radians>;
+        }
+
+        impl_float_literals!(f32, $($c)?);
+        impl_float_literals!(f64, $($c)?);
+    };
 }
 
-impl MidiNoteLiterals for u8 {
-    #[inline]
-    fn midi_note(self) -> MidiNote<Self> {
-        MidiNote::new(self)
-    }
+#[cfg(not(feature = "const-traits"))]
+define_float_literals!();
+#[cfg(feature = "const-traits")]
+define_float_literals!(const);
+
+macro_rules! define_midi_note_literals {
+    ($($c:tt)?) => {
+        /// Literal constructor for integer MIDI notes. Implemented only for `u8`.
+        pub $($c)? trait MidiNoteLiterals: Sized {
+            /// `MidiNote<Self>` (e.g. `69u8.midi_note()`).
+            fn midi_note(self) -> MidiNote<Self>;
+        }
+
+        $($c)? impl MidiNoteLiterals for u8 {
+            #[inline]
+            fn midi_note(self) -> MidiNote<Self> {
+                MidiNote::new(self)
+            }
+        }
+    };
 }
 
-/// Literal constructor for integer semitone intervals. Implemented only for `i16`.
-pub trait SemitonesLiterals: Sized {
-    /// `Semitones<Self>` (e.g. `12i16.semitones()`).
-    fn semitones(self) -> Semitones<Self>;
+#[cfg(not(feature = "const-traits"))]
+define_midi_note_literals!();
+#[cfg(feature = "const-traits")]
+define_midi_note_literals!(const);
+
+macro_rules! define_semitones_literals {
+    ($($c:tt)?) => {
+        /// Literal constructor for integer semitone intervals. Implemented only for `i16`.
+        pub $($c)? trait SemitonesLiterals: Sized {
+            /// `Semitones<Self>` (e.g. `12i16.semitones()`).
+            fn semitones(self) -> Semitones<Self>;
+        }
+
+        $($c)? impl SemitonesLiterals for i16 {
+            #[inline]
+            fn semitones(self) -> Semitones<Self> {
+                Semitones::new(self)
+            }
+        }
+    };
 }
 
-impl SemitonesLiterals for i16 {
-    #[inline]
-    fn semitones(self) -> Semitones<Self> {
-        Semitones::new(self)
-    }
-}
+#[cfg(not(feature = "const-traits"))]
+define_semitones_literals!();
+#[cfg(feature = "const-traits")]
+define_semitones_literals!(const);
 
 /// ```compile_fail
 /// use nova_sonometry::MidiNoteLiterals;
@@ -284,5 +313,18 @@ mod tests {
         assert_eq!(note.get(), 69);
         let interval: Semitones<i16> = 12i16.semitones();
         assert_eq!(interval.get(), 12);
+    }
+
+    #[cfg(feature = "const-traits")]
+    #[test]
+    fn const_literals() {
+        const A4: Frequency<f64, Hertz> = 440.0.hz();
+        assert_eq!(A4.get(), 440.0);
+        const NOTE: MidiNote<u8> = 69.midi_note();
+        assert_eq!(NOTE.get(), 69);
+        const INTERVAL: Semitones<i16> = 12.semitones();
+        assert_eq!(INTERVAL.get(), 12);
+        const SR: SampleRate<f64> = 48_000.0.sample_rate();
+        assert_eq!(SR.get().get(), 48_000.0);
     }
 }
