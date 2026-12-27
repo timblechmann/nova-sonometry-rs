@@ -18,6 +18,7 @@ libm = ["dep:libm"]
 wide = ["dep:wide"]
 portable-simd = []
 serde = ["dep:serde", "wide?/serde"]
+const-traits = []
 
 [dependencies]
 libm = { version = "0.2", optional = true }

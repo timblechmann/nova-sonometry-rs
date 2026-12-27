@@ -21,6 +21,7 @@
 
 #![no_std]
 #![cfg_attr(feature = "portable-simd", feature(portable_simd))]
+#![cfg_attr(feature = "const-traits", feature(const_trait_impl))]
 #![warn(clippy::cognitive_complexity)]
 
 #[cfg(not(any(feature = "std", feature = "libm")))]

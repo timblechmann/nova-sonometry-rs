@@ -11,6 +11,7 @@
 | `wide` | no | `UnitScalar` impls for `wide::{f32x4, f32x8, f64x2, f64x4}` |
 | `portable-simd` | no | Nightly-only `UnitScalar` impls for `core::simd::Simd<{f32, f64}, N>` |
 | `serde` | no | `Serialize` / `Deserialize` for all unit and marker types (transparent over the underlying scalar; `wide` SIMD values serialize as arrays) |
+| `const-traits` | no | Nightly-only: makes `literals` traits `const` (usable in `const` contexts) |
 
 One of `std` or `libm` must be enabled.
 
@@ -93,7 +94,7 @@ Extension traits on primitives (Rust has no user-defined literals); import the t
 - `MidiNoteLiterals` (`u8` only): `69u8.midi_note()`.
 - `SemitonesLiterals` (`i16` only): `12i16.semitones()`.
 
-Integer literal type is inferred from the trait impl (`69` -> `u8`, `12` -> `i16`); other integer types (`69i32`) have no impl. Methods are not `const`; use `::new` / `::hertz` in `const` contexts.
+Integer literal type is inferred from the trait impl (`69` -> `u8`, `12` -> `i16`); other integer types (`69i32`) have no impl. Without the nightly-only `const-traits` feature, methods are not `const`; use `::new` / `::hertz` in `const` contexts.
 
 ## Example
 
